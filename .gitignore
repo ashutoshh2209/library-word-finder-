@@ -1,0 +1,21 @@
+# Virtual environments
+.venv/
+
+# Python bytecode & caches
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+
+# Environment & secrets
+.env
+
+# Local databases
+*.db
+
+# Raw books & generated compressed indexes (never commit)
+data/raw/*.pdf
+data/indexes/*.gz
+
+# Frontend dependencies
+node_modules/
