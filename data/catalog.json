@@ -1,0 +1,5 @@
+{
+  "schema_version": "1.0",
+  "note": "Metadata-only starter catalog loaded by backend/scripts/seed.py. Never commit raw PDFs or prose.",
+  "books": []
+}
