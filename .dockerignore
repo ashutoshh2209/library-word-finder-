@@ -1,0 +1,14 @@
+.git/
+.github/
+.venv/
+.pytest_cache/
+**/node_modules/
+**/__pycache__/
+**/*.pyc
+**/*.pyo
+.env
+*.db
+data/raw/*.pdf
+data/indexes/*.gz
+frontend/dist/
+docs/assets/

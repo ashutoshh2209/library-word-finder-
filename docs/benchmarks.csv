@@ -1,0 +1,4 @@
+label,source_kind,total_pages,raw_pdf_bytes,uncompressed_json_bytes,gzipped_bytes,compression_ratio,unique_terms,total_tokens,elapsed_seconds
+synthetic-50p,synthetic_benchmark,50,147214,52911,9351,5.66,239,11200,0.299
+synthetic-150p,synthetic_benchmark,150,441558,162878,27628,5.90,239,33600,0.894
+synthetic-300p,synthetic_benchmark,300,884021,338493,58419,5.79,239,67200,1.773
