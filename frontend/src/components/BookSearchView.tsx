@@ -1,0 +1,350 @@
+import { useMemo, useRef, useState } from "react";
+import { NORMALIZER_VERSION } from "../lib/normalize";
+import {
+  searchBookIndex,
+  type PageHit,
+  type SearchMode,
+  type SortOrder,
+} from "../lib/search";
+import type { BookDetail, BookIndexPayload } from "../types";
+import { DensityBar } from "./DensityBar";
+
+interface BookSearchViewProps {
+  book: BookDetail;
+  index: BookIndexPayload;
+  fromCache: boolean;
+}
+
+function HitRow({
+  hit,
+  maxCount,
+  showTermBreakdown,
+  highlighted,
+  registerRef,
+}: {
+  hit: PageHit;
+  maxCount: number;
+  showTermBreakdown: boolean;
+  highlighted: boolean;
+  registerRef: (el: HTMLLIElement | null) => void;
+}) {
+  const widthPct = maxCount > 0 ? Math.max(4, (hit.count / maxCount) * 100) : 0;
+  const densityPct = (hit.density * 100).toFixed(2);
+
+  return (
+    <li
+      ref={registerRef}
+      className={`hit-row${highlighted ? " highlighted" : ""}`}
+      data-page-idx={hit.pageIdx}
+    >
+      <span className="hit-page">p. {hit.pageLabel}</span>
+      <div className="hit-bar-area">
+        <div className="hit-track" aria-hidden="true">
+          <div className="hit-fill" style={{ width: `${widthPct}%` }} />
+        </div>
+        <div className="hit-meta">
+          <span>{densityPct}% of page tokens</span>
+          {hit.chapterTitle && <span>{hit.chapterTitle}</span>}
+          {showTermBreakdown && (
+            <span className="hit-terms">
+              {Object.entries(hit.termCounts)
+                .map(([term, c]) => `${term}: ${c}`)
+                .join(" · ")}
+            </span>
+          )}
+        </div>
+      </div>
+      <span className="hit-count">
+        {hit.count} {hit.count === 1 ? "hit" : "hits"}
+      </span>
+    </li>
+  );
+}
+
+export function BookSearchView({ book, index, fromCache }: BookSearchViewProps) {
+  const [query, setQuery] = useState("");
+  const [mode, setMode] = useState<SearchMode>("all");
+  const [sortOrder, setSortOrder] = useState<SortOrder>("frequency");
+  const [groupByChapter, setGroupByChapter] = useState(false);
+  const [highlightedPageIdx, setHighlightedPageIdx] = useState<number | null>(null);
+  const rowRefs = useRef<Map<number, HTMLLIElement>>(new Map());
+
+  const result = useMemo(
+    () =>
+      searchBookIndex(index, query, {
+        mode,
+        sortOrder,
+        chapters: book.chapters,
+      }),
+    [index, query, mode, sortOrder, book.chapters],
+  );
+
+  const hasChapters = book.chapters.length > 0;
+  const versionMismatch = index.normalizer_version !== NORMALIZER_VERSION;
+  const maxHitCount = useMemo(
+    () => Math.max(1, ...result.hits.map((h) => h.count)),
+    [result.hits],
+  );
+  const showTermBreakdown = result.normalizedTerms.length > 1;
+
+  function handleSelectPage(pageIdx: number) {
+    setHighlightedPageIdx(pageIdx);
+    const el = rowRefs.current.get(pageIdx);
+    if (el) {
+      el.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+  }
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
+      <section className="panel book-header">
+        <div className="book-card-badges">
+          <span className="badge badge-full">Full index</span>
+          <span className="badge badge-license">{book.license}</span>
+          <span className="badge badge-requested">Counts &amp; pages only</span>
+          {fromCache && <span className="badge badge-requested">Cached locally</span>}
+        </div>
+        <h2>{book.title}</h2>
+        <div className="book-meta-row">
+          <span>{book.author}</span>
+          {book.edition && <span>{book.edition}</span>}
+          <span style={{ fontFamily: "var(--font-mono)" }}>ISBN {book.isbn13}</span>
+          <span>{index.total_pages} pages</span>
+        </div>
+
+        {versionMismatch && (
+          <div className="alert-banner alert-warn" role="status">
+            <strong>Normalizer version mismatch:</strong> This index was built with{" "}
+            <code>{index.normalizer_version}</code>, while the app uses{" "}
+            <code>{NORMALIZER_VERSION}</code>. Some stemmed queries may differ.
+          </div>
+        )}
+      </section>
+
+      <section className="panel" aria-label="Search book index">
+        <label htmlFor="book-search-input" className="lookup-label" style={{ display: "block", marginBottom: "0.45rem" }}>
+          Search inside this book
+        </label>
+        <input
+          id="book-search-input"
+          type="search"
+          autoFocus
+          autoComplete="off"
+          className="text-input search-input"
+          placeholder="Search a term (e.g., algorithm, memory)..."
+          value={query}
+          onChange={(e) => {
+            setQuery(e.target.value);
+            setHighlightedPageIdx(null);
+          }}
+        />
+
+        {(result.normalizedTerms.length > 0 || result.droppedStopwords.length > 0) && (
+          <div className="token-row" aria-live="polite">
+            {result.normalizedTerms.length > 0 && (
+              <>
+                <span>Searched tokens:</span>
+                {result.normalizedTerms.map((tok) => (
+                  <span key={tok} className="token-pill">
+                    {tok}
+                  </span>
+                ))}
+              </>
+            )}
+            {result.droppedStopwords.length > 0 && (
+              <>
+                <span>Ignored:</span>
+                {result.droppedStopwords.map((sw) => (
+                  <span key={sw} className="token-pill dropped">
+                    {sw}
+                  </span>
+                ))}
+              </>
+            )}
+          </div>
+        )}
+      </section>
+
+      {query.trim().length > 0 && (
+        <>
+          <div className="kpi-grid" aria-live="polite">
+            <div className="kpi-card">
+              <div className="kpi-label">Total hits</div>
+              <div className="kpi-value">{result.totalOccurrences}</div>
+            </div>
+            <div className="kpi-card">
+              <div className="kpi-label">Matched pages</div>
+              <div className="kpi-value">{result.matchedPagesCount}</div>
+              <div className="kpi-sub">of {index.total_pages}</div>
+            </div>
+            <div className="kpi-card">
+              <div className="kpi-label">Peak page</div>
+              <div className="kpi-value">
+                {result.peakPage ? `p. ${result.peakPage.pageLabel}` : "—"}
+              </div>
+              {result.peakPage && (
+                <div className="kpi-sub">
+                  {result.peakPage.count}{" "}
+                  {result.peakPage.count === 1 ? "hit" : "hits"}
+                </div>
+              )}
+            </div>
+          </div>
+
+          <section className="panel">
+            <DensityBar
+              totalPages={index.total_pages}
+              pageLabels={index.page_labels}
+              hits={result.hits}
+              highlightedPageIdx={highlightedPageIdx}
+              onSelectPage={handleSelectPage}
+            />
+          </section>
+
+          <section className="panel" style={{ display: "flex", flexDirection: "column", gap: "0.85rem" }}>
+            <div className="controls-bar">
+              <div className="control-group">
+                <span className="control-label">Sort</span>
+                <div className="segmented" role="group" aria-label="Sort results">
+                  {(
+                    [
+                      ["frequency", "Frequency"],
+                      ["page", "Page order"],
+                      ["density", "Density"],
+                    ] as const
+                  ).map(([val, label]) => (
+                    <button
+                      key={val}
+                      type="button"
+                      aria-pressed={sortOrder === val}
+                      onClick={() => setSortOrder(val)}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {result.normalizedTerms.length > 1 && (
+                <div className="control-group">
+                  <span className="control-label">Match</span>
+                  <div className="segmented" role="group" aria-label="Multi-term match mode">
+                    <button
+                      type="button"
+                      aria-pressed={mode === "all"}
+                      onClick={() => setMode("all")}
+                    >
+                      All
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={mode === "any"}
+                      onClick={() => setMode("any")}
+                    >
+                      Any
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {hasChapters && (
+                <label className="toggle-label">
+                  <input
+                    type="checkbox"
+                    checked={groupByChapter}
+                    onChange={(e) => setGroupByChapter(e.target.checked)}
+                  />
+                  Group by chapter
+                </label>
+              )}
+            </div>
+
+            {result.normalizedTerms.length === 0 && (
+              <div className="empty-state">
+                <strong>No searchable terms in that query.</strong>
+                <p>Common stopwords, single characters, and pure numbers are ignored.</p>
+              </div>
+            )}
+
+            {result.normalizedTerms.length > 0 && result.hits.length === 0 && (
+              <div className="empty-state">
+                <strong>No matching pages found.</strong>
+                <p>
+                  {result.normalizedTerms.length > 1 && mode === "all"
+                    ? "Try switching match mode to “Any” or using a single keyword."
+                    : "Try another term or spelling variant."}
+                </p>
+              </div>
+            )}
+
+            {result.hits.length > 0 && !groupByChapter && (
+              <ul className="results-list">
+                {result.hits.map((hit) => (
+                  <HitRow
+                    key={hit.pageIdx}
+                    hit={hit}
+                    maxCount={maxHitCount}
+                    showTermBreakdown={showTermBreakdown}
+                    highlighted={highlightedPageIdx === hit.pageIdx}
+                    registerRef={(el) => {
+                      if (el) {
+                        rowRefs.current.set(hit.pageIdx, el);
+                      } else {
+                        rowRefs.current.delete(hit.pageIdx);
+                      }
+                    }}
+                  />
+                ))}
+              </ul>
+            )}
+
+            {result.hits.length > 0 && groupByChapter && (
+              <div style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
+                {result.chapterGroups.map((group) => (
+                  <div key={group.key} className="chapter-group">
+                    <div className="chapter-heading">
+                      <h4>{group.title}</h4>
+                      <span className="chapter-range">
+                        {group.startPage !== null && group.endPage !== null
+                          ? `pp. ${group.startPage}–${group.endPage} · `
+                          : ""}
+                        {group.totalCount} {group.totalCount === 1 ? "hit" : "hits"}
+                      </span>
+                    </div>
+                    <ul className="results-list">
+                      {group.hits.map((hit) => (
+                        <HitRow
+                          key={hit.pageIdx}
+                          hit={hit}
+                          maxCount={maxHitCount}
+                          showTermBreakdown={showTermBreakdown}
+                          highlighted={highlightedPageIdx === hit.pageIdx}
+                          registerRef={(el) => {
+                            if (el) {
+                              rowRefs.current.set(hit.pageIdx, el);
+                            } else {
+                              rowRefs.current.delete(hit.pageIdx);
+                            }
+                          }}
+                        />
+                      ))}
+                    </ul>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+        </>
+      )}
+
+      {query.trim().length === 0 && (
+        <section className="panel empty-state">
+          <strong>Ready to search {index.total_pages} pages.</strong>
+          <p>
+            Type one or more terms above to see page labels, occurrence counts, and a distribution heatmap. No prose or snippets are stored or displayed.
+          </p>
+        </section>
+      )}
+    </div>
+  );
+}

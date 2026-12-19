@@ -168,6 +168,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_credentials=False,
         allow_methods=["GET", "POST", "OPTIONS"],
         allow_headers=["*"],
+        expose_headers=[
+            "ETag",
+            "Retry-After",
+            "X-Index-Schema-Version",
+            "X-Normalizer-Version",
+        ],
     )
 
     def get_session() -> Generator[Session, None, None]:

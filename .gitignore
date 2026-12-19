@@ -17,5 +17,6 @@ __pycache__/
 data/raw/*.pdf
 data/indexes/*.gz
 
-# Frontend dependencies
+# Frontend dependencies & build output
 node_modules/
+frontend/dist/

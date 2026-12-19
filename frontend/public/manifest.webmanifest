@@ -1,0 +1,17 @@
+{
+  "name": "PageIndex — Physical Book Word Finder",
+  "short_name": "PageIndex",
+  "description": "Non-consumptive Ctrl+F for physical books. Search normalized term counts and page labels without storing prose.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f6f3ec",
+  "theme_color": "#1e3a2f",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
