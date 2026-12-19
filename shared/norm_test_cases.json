@@ -1,0 +1,157 @@
+[
+  {
+    "input": "ALGORITHMS and Graphs",
+    "expected_tokens": [
+      "algorithm",
+      "graph"
+    ],
+    "note": "uppercase and basic plural stemming"
+  },
+  {
+    "input": "efﬁcient ﬂow",
+    "expected_tokens": [
+      "effici",
+      "flow"
+    ],
+    "note": "NFKC typographic ligatures fi and fl"
+  },
+  {
+    "input": "oﬃce",
+    "expected_tokens": [
+      "offic"
+    ],
+    "note": "NFKC typographic ligature ffi"
+  },
+  {
+    "input": "Dijkstra's algorithm’s complexity",
+    "expected_tokens": [
+      "dijkstra",
+      "algorithm",
+      "complex"
+    ],
+    "note": "straight and curly possessive apostrophe-s"
+  },
+  {
+    "input": "the quick brown fox is in the forest",
+    "expected_tokens": [
+      "quick",
+      "brown",
+      "fox",
+      "forest"
+    ],
+    "note": "stopword removal"
+  },
+  {
+    "input": "optimizing optimization optimal",
+    "expected_tokens": [
+      "optim",
+      "optim",
+      "optim"
+    ],
+    "note": "morphological variants with Snowball English"
+  },
+  {
+    "input": "C++ and C# on .NET",
+    "expected_tokens": [
+      "c++",
+      "c#",
+      ".net"
+    ],
+    "note": "protected technical tokens preserved intact"
+  },
+  {
+    "input": "TCP/IP networking stack",
+    "expected_tokens": [
+      "tcp/ip",
+      "network",
+      "stack"
+    ],
+    "note": "protected slash token TCP/IP"
+  },
+  {
+    "input": "C++'s memory model",
+    "expected_tokens": [
+      "c++",
+      "memori",
+      "model"
+    ],
+    "note": "possessive on protected technical token"
+  },
+  {
+    "input": "chapter 42 page 108 in 2026",
+    "expected_tokens": [
+      "chapter",
+      "page"
+    ],
+    "note": "pure digit tokens dropped by default"
+  },
+  {
+    "input": "hello, world! (test): [ok]; done?",
+    "expected_tokens": [
+      "hello",
+      "world",
+      "test",
+      "ok",
+      "done"
+    ],
+    "note": "punctuation stripping"
+  },
+  {
+    "input": "client-server architecture",
+    "expected_tokens": [
+      "client",
+      "server",
+      "architectur"
+    ],
+    "note": "inline hyphen splits into separate tokens"
+  },
+  {
+    "input": "read-only memory",
+    "expected_tokens": [
+      "read",
+      "memori"
+    ],
+    "note": "inline hyphen split where one part (only) is a stopword"
+  },
+  {
+    "input": "x y z a I quantum",
+    "expected_tokens": [
+      "quantum"
+    ],
+    "note": "single-character non-protected tokens dropped"
+  },
+  {
+    "input": "foo.net vs .NET framework",
+    "expected_tokens": [
+      "foo",
+      "net",
+      "vs",
+      ".net",
+      "framework"
+    ],
+    "note": "dotted domain word vs standalone protected .NET"
+  },
+  {
+    "input": "running runs runner",
+    "expected_tokens": [
+      "run",
+      "run",
+      "runner"
+    ],
+    "note": "verb and noun inflection stems"
+  },
+  {
+    "input": "   \t\n  ",
+    "expected_tokens": [],
+    "note": "whitespace-only input produces empty list"
+  },
+  {
+    "input": "abc++ tcp/ip2",
+    "expected_tokens": [
+      "abc",
+      "tcp",
+      "ip2"
+    ],
+    "note": "protected tokens do not match inside larger alnum words"
+  }
+]
