@@ -8,6 +8,12 @@ import {
 } from "../lib/search";
 import type { BookDetail, BookIndexPayload } from "../types";
 import { DensityBar } from "./DensityBar";
+import {
+  AlertCircleIcon,
+  NoMatchesArt,
+  SearchIcon,
+  SealIcon,
+} from "./Graphics";
 
 interface BookSearchViewProps {
   book: BookDetail;
@@ -28,7 +34,7 @@ function HitRow({
   highlighted: boolean;
   registerRef: (el: HTMLLIElement | null) => void;
 }) {
-  const widthPct = maxCount > 0 ? Math.max(4, (hit.count / maxCount) * 100) : 0;
+  const widthPct = maxCount > 0 ? Math.max(5, (hit.count / maxCount) * 100) : 0;
   const densityPct = (hit.density * 100).toFixed(2);
 
   return (
@@ -43,8 +49,10 @@ function HitRow({
           <div className="hit-fill" style={{ width: `${widthPct}%` }} />
         </div>
         <div className="hit-meta">
-          <span>{densityPct}% of page tokens</span>
-          {hit.chapterTitle && <span>{hit.chapterTitle}</span>}
+          <span className="tabular">{densityPct}% of page tokens</span>
+          {hit.chapterTitle && (
+            <span className="hit-chapter-pill">{hit.chapterTitle}</span>
+          )}
           {showTermBreakdown && (
             <span className="hit-terms">
               {Object.entries(hit.termCounts)
@@ -54,8 +62,8 @@ function HitRow({
           )}
         </div>
       </div>
-      <span className="hit-count">
-        {hit.count} {hit.count === 1 ? "hit" : "hits"}
+      <span className="hit-count" aria-label={`${hit.count} ${hit.count === 1 ? "hit" : "hits"}`}>
+        &times;{hit.count}
       </span>
     </li>
   );
@@ -86,6 +94,7 @@ export function BookSearchView({ book, index, fromCache }: BookSearchViewProps) 
     [result.hits],
   );
   const showTermBreakdown = result.normalizedTerms.length > 1;
+  const densityKey = `${result.normalizedTerms.join("|")}-${mode}`;
 
   function handleSelectPage(pageIdx: number) {
     setHighlightedPageIdx(pageIdx);
@@ -96,48 +105,62 @@ export function BookSearchView({ book, index, fromCache }: BookSearchViewProps) 
   }
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
+    <div style={{ display: "flex", flexDirection: "column", gap: "1.05rem" }}>
       <section className="panel book-header">
         <div className="book-card-badges">
           <span className="badge badge-full">Full index</span>
           <span className="badge badge-license">{book.license}</span>
-          <span className="badge badge-requested">Counts &amp; pages only</span>
+          <span className="badge badge-requested">
+            <SealIcon />
+            Counts &amp; pages only
+          </span>
           {fromCache && <span className="badge badge-requested">Cached locally</span>}
         </div>
         <h2>{book.title}</h2>
         <div className="book-meta-row">
           <span>{book.author}</span>
           {book.edition && <span>{book.edition}</span>}
-          <span style={{ fontFamily: "var(--font-mono)" }}>ISBN {book.isbn13}</span>
-          <span>{index.total_pages} pages</span>
+          <span className="mono-meta">ISBN {book.isbn13}</span>
+          <span className="mono-meta">{index.total_pages} pages</span>
         </div>
 
         {versionMismatch && (
           <div className="alert-banner alert-warn" role="status">
-            <strong>Normalizer version mismatch:</strong> This index was built with{" "}
-            <code>{index.normalizer_version}</code>, while the app uses{" "}
-            <code>{NORMALIZER_VERSION}</code>. Some stemmed queries may differ.
+            <AlertCircleIcon />
+            <span>
+              <strong>Normalizer version mismatch:</strong> This index was built with{" "}
+              <code>{index.normalizer_version}</code>, while the app uses{" "}
+              <code>{NORMALIZER_VERSION}</code>. Some stemmed queries may differ.
+            </span>
           </div>
         )}
       </section>
 
       <section className="panel" aria-label="Search book index">
-        <label htmlFor="book-search-input" className="lookup-label" style={{ display: "block", marginBottom: "0.45rem" }}>
-          Search inside this book
+        <label
+          htmlFor="book-search-input"
+          className="lookup-label"
+          style={{ display: "block", marginBottom: "0.48rem" }}
+        >
+          Search inside this edition
         </label>
-        <input
-          id="book-search-input"
-          type="search"
-          autoFocus
-          autoComplete="off"
-          className="text-input search-input"
-          placeholder="Search a term (e.g., algorithm, memory)..."
-          value={query}
-          onChange={(e) => {
-            setQuery(e.target.value);
-            setHighlightedPageIdx(null);
-          }}
-        />
+        <div className="input-frame search-frame">
+          <span style={{ color: "var(--text-muted)", display: "inline-flex" }} aria-hidden="true">
+            <SearchIcon />
+          </span>
+          <input
+            id="book-search-input"
+            type="search"
+            autoFocus
+            autoComplete="off"
+            placeholder="Search a term (e.g., algorithm, memory)..."
+            value={query}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setHighlightedPageIdx(null);
+            }}
+          />
+        </div>
 
         {(result.normalizedTerms.length > 0 || result.droppedStopwords.length > 0) && (
           <div className="token-row" aria-live="polite">
@@ -172,21 +195,18 @@ export function BookSearchView({ book, index, fromCache }: BookSearchViewProps) 
               <div className="kpi-label">Total hits</div>
               <div className="kpi-value">{result.totalOccurrences}</div>
             </div>
-            <div className="kpi-card">
+            <div className="kpi-card kpi-secondary">
               <div className="kpi-label">Matched pages</div>
               <div className="kpi-value">{result.matchedPagesCount}</div>
-              <div className="kpi-sub">of {index.total_pages}</div>
+              <div className="kpi-sub">of {index.total_pages} pages</div>
             </div>
-            <div className="kpi-card">
+            <div className="kpi-card kpi-amber">
               <div className="kpi-label">Peak page</div>
               <div className="kpi-value">
                 {result.peakPage ? `p. ${result.peakPage.pageLabel}` : "—"}
               </div>
               {result.peakPage && (
-                <div className="kpi-sub">
-                  {result.peakPage.count}{" "}
-                  {result.peakPage.count === 1 ? "hit" : "hits"}
-                </div>
+                <div className="kpi-sub">&times;{result.peakPage.count} hits</div>
               )}
             </div>
           </div>
@@ -198,10 +218,12 @@ export function BookSearchView({ book, index, fromCache }: BookSearchViewProps) 
               hits={result.hits}
               highlightedPageIdx={highlightedPageIdx}
               onSelectPage={handleSelectPage}
+              chapters={book.chapters}
+              animationKey={densityKey}
             />
           </section>
 
-          <section className="panel" style={{ display: "flex", flexDirection: "column", gap: "0.85rem" }}>
+          <section className="panel" style={{ display: "flex", flexDirection: "column", gap: "0.9rem" }}>
             <div className="controls-bar">
               <div className="control-group">
                 <span className="control-label">Sort</span>
@@ -261,6 +283,7 @@ export function BookSearchView({ book, index, fromCache }: BookSearchViewProps) 
 
             {result.normalizedTerms.length === 0 && (
               <div className="empty-state">
+                <NoMatchesArt />
                 <strong>No searchable terms in that query.</strong>
                 <p>Common stopwords, single characters, and pure numbers are ignored.</p>
               </div>
@@ -268,11 +291,12 @@ export function BookSearchView({ book, index, fromCache }: BookSearchViewProps) 
 
             {result.normalizedTerms.length > 0 && result.hits.length === 0 && (
               <div className="empty-state">
+                <NoMatchesArt />
                 <strong>No matching pages found.</strong>
                 <p>
                   {result.normalizedTerms.length > 1 && mode === "all"
                     ? "Try switching match mode to “Any” or using a single keyword."
-                    : "Try another term or spelling variant."}
+                    : "Try a broader term or alternate spelling."}
                 </p>
               </div>
             )}
@@ -299,7 +323,7 @@ export function BookSearchView({ book, index, fromCache }: BookSearchViewProps) 
             )}
 
             {result.hits.length > 0 && groupByChapter && (
-              <div style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
+              <div style={{ display: "flex", flexDirection: "column", gap: "1.1rem" }}>
                 {result.chapterGroups.map((group) => (
                   <div key={group.key} className="chapter-group">
                     <div className="chapter-heading">
@@ -308,7 +332,7 @@ export function BookSearchView({ book, index, fromCache }: BookSearchViewProps) 
                         {group.startPage !== null && group.endPage !== null
                           ? `pp. ${group.startPage}–${group.endPage} · `
                           : ""}
-                        {group.totalCount} {group.totalCount === 1 ? "hit" : "hits"}
+                        &times;{group.totalCount}
                       </span>
                     </div>
                     <ul className="results-list">
@@ -339,9 +363,10 @@ export function BookSearchView({ book, index, fromCache }: BookSearchViewProps) 
 
       {query.trim().length === 0 && (
         <section className="panel empty-state">
+          <NoMatchesArt />
           <strong>Ready to search {index.total_pages} pages.</strong>
           <p>
-            Type one or more terms above to see page labels, occurrence counts, and a distribution heatmap. No prose or snippets are stored or displayed.
+            Type one or more terms above to view printed page labels, occurrence counts, and a page-edge distribution spectrum.
           </p>
         </section>
       )}
