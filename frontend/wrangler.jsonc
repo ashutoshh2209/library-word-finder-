@@ -1,0 +1,9 @@
+{
+  // Rename this Worker name before deploying your own Cloudflare account.
+  "name": "pageindex-word-finder",
+  "compatibility_date": "2026-12-19",
+  "assets": {
+    "directory": "./dist/",
+    "not_found_handling": "single-page-application"
+  }
+}
