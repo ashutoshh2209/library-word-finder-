@@ -1,0 +1,25 @@
+# Render Blueprint schema: https://render.com/schema/render.yaml.json
+# Render Free web service constraints:
+#   - Spins down after ~15 minutes of inactivity (~1 minute cold start on next request)
+#   - No persistent local disk (container SQLite resets on redeploy/restart; set DATABASE_URL to external Postgres)
+services:
+  - type: web
+    name: pageindex-api
+    runtime: docker
+    plan: free
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/health
+    envVars:
+      - key: SEED_DEMO
+        value: "true"
+      - key: COMMERCIAL_MODE
+        value: "false"
+      - key: INDEX_DIR
+        value: /app/data/indexes
+      - key: DATABASE_URL
+        sync: false
+      - key: ALLOWED_ORIGINS
+        sync: false
+      - key: REQUEST_RATE_LIMIT_PER_MIN
+        value: "10"
