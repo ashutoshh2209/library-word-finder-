@@ -14,6 +14,22 @@ class Base(DeclarativeBase):
     """Shared declarative base for backend metadata models."""
 
 
+def normalize_database_url(database_url: str) -> str:
+    """Normalize legacy Postgres URL schemes to SQLAlchemy's psycopg v3 driver.
+
+    - ``postgres://...`` -> ``postgresql+psycopg://...``
+    - ``postgresql://...`` -> ``postgresql+psycopg://...``
+    - Explicit driver URLs (e.g., ``postgresql+asyncpg://...``) and SQLite URLs
+      are returned unchanged.
+    """
+    cleaned = database_url.strip()
+    if cleaned.startswith("postgres://"):
+        return "postgresql+psycopg://" + cleaned[len("postgres://") :]
+    if cleaned.startswith("postgresql://"):
+        return "postgresql+psycopg://" + cleaned[len("postgresql://") :]
+    return cleaned
+
+
 def _ensure_sqlite_parent_dir(database_url: str) -> None:
     """Create the parent folder for file-backed SQLite databases if missing."""
     url = make_url(database_url)
@@ -27,11 +43,12 @@ def _ensure_sqlite_parent_dir(database_url: str) -> None:
 
 def get_engine(database_url: str) -> Engine:
     """Create a SQLAlchemy engine, configuring SQLite options only when needed."""
-    is_sqlite = database_url.startswith("sqlite")
+    normalized_url = normalize_database_url(database_url)
+    is_sqlite = normalized_url.startswith("sqlite")
     if is_sqlite:
-        _ensure_sqlite_parent_dir(database_url)
+        _ensure_sqlite_parent_dir(normalized_url)
         engine = create_engine(
-            database_url,
+            normalized_url,
             connect_args={"check_same_thread": False},
             future=True,
         )
@@ -44,7 +61,7 @@ def get_engine(database_url: str) -> Engine:
 
         return engine
 
-    return create_engine(database_url, pool_pre_ping=True, future=True)
+    return create_engine(normalized_url, pool_pre_ping=True, future=True)
 
 
 def create_session_factory(engine: Engine) -> sessionmaker[Session]:
