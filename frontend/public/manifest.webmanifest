@@ -4,8 +4,8 @@
   "description": "Non-consumptive Ctrl+F for physical books. Search normalized term counts and page labels without storing prose.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#f6f3ec",
-  "theme_color": "#1e3a2f",
+  "background_color": "#FAF6F0",
+  "theme_color": "#9B2C2C",
   "icons": [
     {
       "src": "/icon.svg",
