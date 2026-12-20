@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { BrowserMultiFormatReader, type IScannerControls } from "@zxing/browser";
 import { BarcodeFormat, DecodeHintType } from "@zxing/library";
 import { extractIsbnFromScan } from "../lib/isbn";
+import { AlertCircleIcon, CloseIcon, ViewfinderIcon } from "./Graphics";
 
 interface BarcodeScannerProps {
   onDetected: (isbn13: string) => void;
@@ -152,15 +153,24 @@ export function BarcodeScanner({ onDetected, onClose }: BarcodeScannerProps) {
     >
       <div className="modal-card">
         <div className="modal-head">
-          <h3 id="scanner-title">Scan ISBN Barcode or QR</h3>
-          <button type="button" className="btn btn-sm" onClick={handleClose}>
-            Close
+          <h3 id="scanner-title" className="status-inline">
+            <ViewfinderIcon />
+            Scan ISBN Barcode or QR
+          </h3>
+          <button
+            type="button"
+            className="icon-btn"
+            onClick={handleClose}
+            aria-label="Close barcode scanner"
+          >
+            <CloseIcon />
           </button>
         </div>
 
         {error ? (
           <div className="alert-banner alert-error" role="alert">
-            {error}
+            <AlertCircleIcon />
+            <span>{error}</span>
           </div>
         ) : (
           <>
@@ -172,15 +182,24 @@ export function BarcodeScanner({ onDetected, onClose }: BarcodeScannerProps) {
                 playsInline
                 muted
               />
-              <div className="scanner-reticle" aria-hidden="true" />
+              <div className="scanner-mask" aria-hidden="true">
+                <span className="corner corner-tl" />
+                <span className="corner corner-tr" />
+                <span className="corner corner-bl" />
+                <span className="corner corner-br" />
+                <span className="scanner-sweep" />
+              </div>
             </div>
             <p className="hint-muted" style={{ margin: 0, fontSize: "0.84rem" }}>
-              Point your rear camera at the book&rsquo;s EAN-13 barcode or a QR link containing an ISBN-13.
+              Align the book&rsquo;s EAN-13 barcode or a QR link inside the frame.
             </p>
             {lastIgnored && (
-              <p className="hint-err" style={{ margin: 0, fontSize: "0.8rem" }}>
-                Ignored code without valid ISBN-13: <code>{lastIgnored}</code>
-              </p>
+              <div className="alert-banner alert-warn" role="status">
+                <AlertCircleIcon />
+                <span>
+                  Ignored code without valid ISBN-13: <code>{lastIgnored}</code>
+                </span>
+              </div>
             )}
           </>
         )}
