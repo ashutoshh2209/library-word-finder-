@@ -48,15 +48,15 @@ flowchart LR
 
 ## Measured Benchmarks
 
-Generated directly by running `python scripts/benchmark.py --synthetic` against the real `indexer.build_index.scan_pdf_to_index` pipeline (see [docs/benchmarks.csv](docs/benchmarks.csv)):
+Generated directly by running `python scripts/benchmark.py --synthetic` against the real `indexer.build_index.scan_pdf_to_index` pipeline (see [docs/benchmarks.csv](docs/benchmarks.csv)). No real PDFs are currently present in `data/raw/`, so only `synthetic_benchmark` rows are shown below (`real_pdf` rows appear separately when `--input-dir data/raw` is run with local PDFs).
 
-| Label | Source Kind | Pages | Raw PDF | Index JSON | Index Gzip | JSON/gz Ratio | Unique Terms | Total Tokens | Elapsed |
+| Label | Source Kind | Pages | Raw PDF | Index JSON | Index Gzip | `compression_ratio` (`JSON/gz`) | Unique Terms | Total Tokens | Elapsed |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `synthetic-50p` | `synthetic_benchmark` | 50 | 147,214 B | 52,911 B | 9,351 B | 5.66× | 239 | 11,200 | 0.299 s |
-| `synthetic-150p` | `synthetic_benchmark` | 150 | 441,558 B | 162,878 B | 27,628 B | 5.90× | 239 | 33,600 | 0.894 s |
-| `synthetic-300p` | `synthetic_benchmark` | 300 | 884,021 B | 338,493 B | 58,419 B | 5.79× | 239 | 67,200 | 1.773 s |
+| `synthetic-50p` | `synthetic_benchmark` | 50 | 147,214 B | 52,911 B | 9,351 B | 5.66× | 239 | 11,200 | 0.304 s |
+| `synthetic-150p` | `synthetic_benchmark` | 150 | 441,558 B | 162,878 B | 27,628 B | 5.90× | 239 | 33,600 | 0.884 s |
+| `synthetic-300p` | `synthetic_benchmark` | 300 | 884,021 B | 338,493 B | 58,419 B | 5.79× | 239 | 67,200 | 1.778 s |
 
-> **Note:** Synthetic benchmark PDFs are generated with a fixed ~240-stem vocabulary (`239` unique terms) and vector text only (no embedded images or heavy subsetted fonts). Real published books typically contain larger vocabularies and assets, so both raw PDF sizes and compression ratios will vary.
+> **Formula & Caveats:** `compression_ratio` is defined as `uncompressed_json_bytes / gzipped_bytes` (measuring index JSON compressibility, **not** `raw_pdf_bytes / gzipped_bytes`). Synthetic benchmark PDFs are generated with a fixed ~240-stem vocabulary (`239` unique terms) and vector text only (no embedded images or heavy subsetted fonts). Real published books — especially image-heavy PDFs — have much larger raw PDF sizes and wider vocabularies, so both `raw_pdf_bytes` and index compression ratios will differ.
 
 ## Quickstart
 
