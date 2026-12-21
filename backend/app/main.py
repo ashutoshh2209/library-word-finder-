@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+from collections import Counter
 from collections.abc import AsyncIterator, Generator
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
@@ -24,7 +25,9 @@ from backend.app.models import Book, IndexRequest
 from backend.app.rate_limit import SlidingWindowRateLimiter
 from backend.app.schemas import (
     BookDetailOut,
+    BookSort,
     BookSummaryOut,
+    CatalogStatsResponse,
     ChapterOut,
     CoverageTier,
     HealthResponse,
@@ -176,6 +179,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "X-Index-Schema-Version",
             "X-Normalizer-Version",
             "X-Request-ID",
+            "X-Total-Count",
         ],
     )
 
@@ -202,36 +206,88 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             normalizer_version=NORMALIZER_VERSION,
         )
 
+    @application.get("/api/stats", response_model=CatalogStatsResponse)
+    def catalog_stats(db: Session = Depends(get_session)) -> CatalogStatsResponse:
+        all_books = list(db.scalars(select(Book)).all())
+        visible_books = [
+            book
+            for book in all_books
+            if not active_settings.commercial_mode or is_license_commercial_allowed(book.license)
+        ]
+        tier_counts = Counter(book.coverage_tier for book in visible_books)
+        license_counts = Counter(book.license for book in visible_books)
+        commercial_allowed_count = sum(
+            1 for book in visible_books if is_license_commercial_allowed(book.license)
+        )
+        total_missing_requests = (
+            db.scalar(select(func.coalesce(func.sum(IndexRequest.request_count), 0))) or 0
+        )
+        return CatalogStatsResponse(
+            commercial_mode=active_settings.commercial_mode,
+            total_books=len(visible_books),
+            by_coverage_tier=dict(sorted(tier_counts.items())),
+            by_license=dict(sorted(license_counts.items())),
+            commercial_allowed_count=commercial_allowed_count,
+            total_missing_requests=int(total_missing_requests),
+        )
+
     @application.get("/api/books", response_model=list[BookSummaryOut])
     def list_books(
+        response: Response,
         coverage_tier: CoverageTier | None = Query(default=None),
+        q: str | None = Query(default=None, max_length=200),
+        sort: BookSort = Query(default="title"),
+        limit: int = Query(default=100, ge=1, le=500),
+        offset: int = Query(default=0, ge=0),
         db: Session = Depends(get_session),
     ) -> list[BookSummaryOut]:
-        stmt = select(Book).order_by(Book.title.asc())
+        stmt = select(Book)
         if coverage_tier is not None:
             stmt = stmt.where(Book.coverage_tier == coverage_tier)
+
+        if sort == "pages":
+            stmt = stmt.order_by(Book.total_pages.desc().nullslast(), Book.title.asc())
+        elif sort == "recent":
+            stmt = stmt.order_by(Book.created_at.desc(), Book.id.desc())
+        else:
+            stmt = stmt.order_by(Book.title.asc())
+
         books = list(db.scalars(stmt).all())
 
-        results: list[BookSummaryOut] = []
+        needle = q.strip().lower() if q else ""
+        isbn_needle = needle.replace("-", "").replace(" ", "") if needle else ""
+
+        filtered: list[tuple[Book, bool]] = []
         for book in books:
             allowed = is_license_commercial_allowed(book.license)
             if active_settings.commercial_mode and not allowed:
                 continue
-            results.append(
-                BookSummaryOut(
-                    isbn13=book.isbn13,
-                    title=book.title,
-                    author=book.author,
-                    edition=book.edition,
-                    total_pages=book.total_pages,
-                    source_type=book.source_type,
-                    license=book.license,
-                    coverage_tier=book.coverage_tier,
-                    commercial_allowed=allowed,
-                    index_url=_book_index_url(book, active_settings.commercial_mode, allowed),
-                )
+            if needle:
+                in_title = needle in book.title.lower()
+                in_author = needle in book.author.lower()
+                in_isbn = bool(isbn_needle) and isbn_needle in book.isbn13.lower()
+                if not (in_title or in_author or in_isbn):
+                    continue
+            filtered.append((book, allowed))
+
+        response.headers["X-Total-Count"] = str(len(filtered))
+        page = filtered[offset : offset + limit]
+
+        return [
+            BookSummaryOut(
+                isbn13=book.isbn13,
+                title=book.title,
+                author=book.author,
+                edition=book.edition,
+                total_pages=book.total_pages,
+                source_type=book.source_type,
+                license=book.license,
+                coverage_tier=book.coverage_tier,
+                commercial_allowed=allowed,
+                index_url=_book_index_url(book, active_settings.commercial_mode, allowed),
             )
-        return results
+            for book, allowed in page
+        ]
 
     @application.get("/api/books/{isbn13}", response_model=BookDetailOut)
     def get_book(isbn13: str, db: Session = Depends(get_session)):

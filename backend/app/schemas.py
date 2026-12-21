@@ -7,6 +7,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict
 
 CoverageTier = Literal["full_index", "metadata_only", "requested"]
+BookSort = Literal["title", "pages", "recent"]
 
 
 class HealthResponse(BaseModel):
@@ -14,6 +15,15 @@ class HealthResponse(BaseModel):
     commercial_mode: bool
     books_indexed: int
     normalizer_version: str
+
+
+class CatalogStatsResponse(BaseModel):
+    commercial_mode: bool
+    total_books: int
+    by_coverage_tier: dict[str, int]
+    by_license: dict[str, int]
+    commercial_allowed_count: int
+    total_missing_requests: int
 
 
 class ChapterOut(BaseModel):
