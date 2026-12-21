@@ -4,9 +4,21 @@ All notable changes to **PageIndex (Physical Book Word Finder)** are documented 
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.0.0] — Unreleased (Ready to Tag After Live Deploy & `LICENSE`)
+## [1.0.0] — Unreleased (Hardening & Polish Pass Complete on `feat/v1-hardening-and-polish`)
 
 ### Added
+- **Hardening, UX Polish & Tooling (`feat/v1-hardening-and-polish`):**
+  - `indexer/__main__.py`: added `python -m indexer verify <index_path>` validating schema, non-consumptive invariants, and ISBN-13 checksum without dumping vocabulary, plus `--json` output mode on `inspect`, `scan`, and `verify`.
+  - `backend/app/middleware.py`: added `RequestContextMiddleware` attaching correlation `X-Request-ID`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, and safe structured JSON logs omitting client IPs and query strings.
+  - `backend/app/main.py`: extended `GET /api/books` with `q`, `sort` (`title` | `pages` | `recent`), `limit`, `offset`, and `X-Total-Count` header (preserving array JSON shape), and added `GET /api/stats` respecting `COMMERCIAL_MODE`.
+  - `scripts/check_catalog.py`: catalog integrity verifier checking JSON shape, ISBN-13 checksums, duplicates, enum values, license flags, path traversal, and local `.idx.json.gz` blobs.
+  - `scripts/plot_benchmarks.py`: dependency-free stdlib SVG chart generator producing `docs/assets/benchmark-chart.svg` from `docs/benchmarks.csv` (embedded in `README.md`).
+  - `frontend/`: URL deep-link state sync (`src/lib/urlState.ts`), `/` and `Escape` keyboard shortcuts, Copy link button, per-ISBN recent queries (capped at 6), formula-safe count-only CSV/JSON hit export (`src/lib/exportHits.ts`), collapsible index metadata & cache panel (`clearIndexCache()`), React `ErrorBoundary`, offline status banner, skip-to-content link, `sr-only` live hit announcements, and focus return when closing `BarcodeScanner`.
+  - `frontend/vite.config.ts`: isolated `react-vendor` (`67.88 kB` gz) and `stemmer` (`36.26 kB` gz) chunks alongside lazy `BarcodeScanner` (`125.97 kB` gz), bringing main app code to `17.21 kB` gz with zero Vite chunk-size warnings.
+  - Expanded test suites: `indexer/tests/test_edge_cases.py`, `indexer/tests/test_cli_verify.py`, `backend/tests/test_middleware.py`, `backend/tests/test_catalog_api.py`, `backend/tests/test_check_catalog.py`, `backend/tests/test_hardening.py`, `frontend/src/lib/urlState.test.ts`, `frontend/src/lib/exportAndRecent.test.ts`, and `frontend/src/components/Graphics.test.ts`.
+  - Governance & repo templates: `CONTRIBUTING.md`, `.github/PULL_REQUEST_TEMPLATE.md`, and `.github/ISSUE_TEMPLATE/{bug_report,feature_request}.md`.
+- **Editorial Reading Room / Midnight Archive Visual System (`frontend/`):**
+  - Dual light/dark themes (`localStorage["pageindex-theme"]` + `prefers-color-scheme`) with WCAG AA contrast verified across all checked pairs, tactile inline SVG paper grain, custom SVG brand/hero/state illustrations (`Graphics.tsx`), cloth-bound book shelf cards, viewfinder barcode overlay, and fanned book-edge `DensityBar`.
 - **Streaming PDF Indexer CLI (`indexer/`):**
   - `python -m indexer inspect <pdf>` summarizes page counts, embedded Roman/Arabic `page_labels`, and likely-scanned page indices without printing raw book text.
   - `python -m indexer scan <pdf> --isbn <isbn13> --out <dir>` runs PyMuPDF streaming extraction, two-pass repeating header/footer band stripping, bare page-number removal, Unicode `NFKC` ligature cleanup, line-end de-hyphenation, Snowball English stemming (`snowballstemmer 3.2.1`), ISBN-13 checksum validation, strict schema validation, and deterministic gzip output (`mtime=0`).
