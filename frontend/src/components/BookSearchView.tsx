@@ -297,6 +297,11 @@ export function BookSearchView({
 
       {query.trim().length > 0 && (
         <>
+          <div className="sr-only" aria-live="polite" aria-atomic="true">
+            {result.normalizedTerms.length === 0
+              ? "No searchable terms in query."
+              : `${result.totalOccurrences} total hits across ${result.matchedPagesCount} pages.`}
+          </div>
           <div className="kpi-grid" aria-live="polite">
             <div className="kpi-card">
               <div className="kpi-label">Total hits</div>

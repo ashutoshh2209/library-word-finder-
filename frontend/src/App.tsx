@@ -1,6 +1,7 @@
-import { lazy, Suspense, useCallback, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { BookSearchView } from "./components/BookSearchView";
 import { BookShelf } from "./components/BookShelf";
+import { ErrorBoundary } from "./components/ErrorBoundary";
 import {
   MetadataOnlyView,
   NotIndexedView,
@@ -51,11 +52,42 @@ export default function App() {
   const [shelfError, setShelfError] = useState<string | null>(null);
   const [view, setView] = useState<ViewState>({ kind: "shelf" });
   const [scannerOpen, setScannerOpen] = useState(false);
+  const [isOffline, setIsOffline] = useState<boolean>(
+    typeof navigator !== "undefined" ? !navigator.onLine : false,
+  );
+  const lastFocusedBeforeScannerRef = useRef<HTMLElement | null>(null);
   const [initialSearchParams, setInitialSearchParams] = useState<{
     q: string;
     sort: SortOrder;
     mode: SearchMode;
   }>({ q: "", sort: "frequency", mode: "all" });
+
+  useEffect(() => {
+    if (typeof window === "undefined") {
+      return;
+    }
+    const onOnline = () => setIsOffline(false);
+    const onOffline = () => setIsOffline(true);
+    window.addEventListener("online", onOnline);
+    window.addEventListener("offline", onOffline);
+    return () => {
+      window.removeEventListener("online", onOnline);
+      window.removeEventListener("offline", onOffline);
+    };
+  }, []);
+
+  const openScanner = useCallback(() => {
+    lastFocusedBeforeScannerRef.current =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setScannerOpen(true);
+  }, []);
+
+  const closeScanner = useCallback(() => {
+    setScannerOpen(false);
+    window.setTimeout(() => {
+      lastFocusedBeforeScannerRef.current?.focus();
+    }, 0);
+  }, []);
 
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", theme);
@@ -178,7 +210,7 @@ export default function App() {
     function handleKeyDown(event: KeyboardEvent) {
       if (event.key === "Escape" && scannerOpen) {
         event.preventDefault();
-        setScannerOpen(false);
+        closeScanner();
         return;
       }
       if (event.key === "/" && !event.ctrlKey && !event.metaKey && !event.altKey) {
@@ -198,7 +230,7 @@ export default function App() {
     }
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [scannerOpen]);
+  }, [scannerOpen, closeScanner]);
 
   const returnToShelf = useCallback(() => {
     setView({ kind: "shelf" });
@@ -210,6 +242,9 @@ export default function App() {
 
   return (
     <div className="app-shell">
+      <a href="#main-content" className="skip-link">
+        Skip to main content
+      </a>
       <header className="site-header">
         <div className="header-inner">
           <button
@@ -257,76 +292,86 @@ export default function App() {
         </div>
       </header>
 
-      <main className="main-content">
-        {view.kind === "shelf" && (
-          <>
-            <section className="hero-split">
-              <div className="hero-left">
-                <span className="hero-eyebrow">Physical Book Search Engine</span>
-                <h2 className="hero-heading">Ctrl+F for physical books.</h2>
-                <p className="hero-lead">
-                  Scan an ISBN-13 barcode or pick a cataloged edition to search normalized word counts and exact printed page labels directly in your browser.
-                </p>
-                <IsbnLookup
-                  onLookup={(isbn) => void openBook(isbn)}
-                  onOpenScanner={() => setScannerOpen(true)}
-                />
-              </div>
-              <HeroIndexGraphic />
+      <main id="main-content" className="main-content" tabIndex={-1}>
+        {isOffline && (
+          <div className="alert-banner alert-warn" role="status">
+            <AlertCircleIcon />
+            <span>
+              <strong>You are offline.</strong> Already-cached books remain searchable locally.
+            </span>
+          </div>
+        )}
+        <ErrorBoundary onReset={returnToShelf}>
+          {view.kind === "shelf" && (
+            <>
+              <section className="hero-split">
+                <div className="hero-left">
+                  <span className="hero-eyebrow">Physical Book Search Engine</span>
+                  <h2 className="hero-heading">Ctrl+F for physical books.</h2>
+                  <p className="hero-lead">
+                    Scan an ISBN-13 barcode or pick a cataloged edition to search normalized word counts and exact printed page labels directly in your browser.
+                  </p>
+                  <IsbnLookup
+                    onLookup={(isbn) => void openBook(isbn)}
+                    onOpenScanner={openScanner}
+                  />
+                </div>
+                <HeroIndexGraphic />
+              </section>
+
+              <BookShelf
+                books={books}
+                loading={shelfLoading}
+                error={shelfError}
+                onSelectBook={(isbn) => void openBook(isbn)}
+                onRetry={() => void loadShelf()}
+              />
+            </>
+          )}
+
+          {view.kind === "loading_book" && (
+            <section className="panel state-card" role="status">
+              <strong>Loading index for <span className="tabular">{view.isbn13}</span>&hellip;</strong>
+              <p>Fetching edition metadata and non-consumptive term frequencies.</p>
             </section>
+          )}
 
-            <BookShelf
-              books={books}
-              loading={shelfLoading}
-              error={shelfError}
-              onSelectBook={(isbn) => void openBook(isbn)}
-              onRetry={() => void loadShelf()}
+          {view.kind === "search" && (
+            <BookSearchView
+              book={view.book}
+              index={view.index}
+              fromCache={view.fromCache}
+              initialQuery={initialSearchParams.q}
+              initialSort={initialSearchParams.sort}
+              initialMode={initialSearchParams.mode}
+              onSearchStateChange={(q, sort, mode) => replaceUrl(view.book.isbn13, q, sort, mode)}
             />
-          </>
-        )}
+          )}
 
-        {view.kind === "loading_book" && (
-          <section className="panel state-card" role="status">
-            <strong>Loading index for <span className="tabular">{view.isbn13}</span>&hellip;</strong>
-            <p>Fetching edition metadata and non-consumptive term frequencies.</p>
-          </section>
-        )}
+          {view.kind === "metadata_only" && <MetadataOnlyView book={view.book} />}
 
-        {view.kind === "search" && (
-          <BookSearchView
-            book={view.book}
-            index={view.index}
-            fromCache={view.fromCache}
-            initialQuery={initialSearchParams.q}
-            initialSort={initialSearchParams.sort}
-            initialMode={initialSearchParams.mode}
-            onSearchStateChange={(q, sort, mode) => replaceUrl(view.book.isbn13, q, sort, mode)}
-          />
-        )}
+          {view.kind === "not_indexed" && (
+            <NotIndexedView
+              isbn13={view.isbn13}
+              initialRequestCount={view.requestCount}
+            />
+          )}
 
-        {view.kind === "metadata_only" && <MetadataOnlyView book={view.book} />}
+          {view.kind === "restricted" && (
+            <RestrictedLicenseView isbn13={view.isbn13} />
+          )}
 
-        {view.kind === "not_indexed" && (
-          <NotIndexedView
-            isbn13={view.isbn13}
-            initialRequestCount={view.requestCount}
-          />
-        )}
-
-        {view.kind === "restricted" && (
-          <RestrictedLicenseView isbn13={view.isbn13} />
-        )}
-
-        {view.kind === "error" && (
-          <section className="panel">
-            <div className="alert-banner alert-error" role="alert">
-              <AlertCircleIcon />
-              <div>
-                <strong>Could not open book.</strong> {view.message}
+          {view.kind === "error" && (
+            <section className="panel">
+              <div className="alert-banner alert-error" role="alert">
+                <AlertCircleIcon />
+                <div>
+                  <strong>Could not open book.</strong> {view.message}
+                </div>
               </div>
-            </div>
-          </section>
-        )}
+            </section>
+          )}
+        </ErrorBoundary>
       </main>
 
       <footer className="site-footer">
@@ -337,23 +382,25 @@ export default function App() {
       </footer>
 
       {scannerOpen && (
-        <Suspense
-          fallback={
-            <div className="modal-backdrop" role="status">
-              <div className="modal-card empty-state">
-                <strong>Loading scanner&hellip;</strong>
+        <ErrorBoundary title="Barcode scanner error." onReset={closeScanner}>
+          <Suspense
+            fallback={
+              <div className="modal-backdrop" role="status">
+                <div className="modal-card empty-state">
+                  <strong>Loading scanner&hellip;</strong>
+                </div>
               </div>
-            </div>
-          }
-        >
-          <LazyBarcodeScanner
-            onDetected={(isbn) => {
-              setScannerOpen(false);
-              void openBook(isbn);
-            }}
-            onClose={() => setScannerOpen(false)}
-          />
-        </Suspense>
+            }
+          >
+            <LazyBarcodeScanner
+              onDetected={(isbn) => {
+                closeScanner();
+                void openBook(isbn);
+              }}
+              onClose={closeScanner}
+            />
+          </Suspense>
+        </ErrorBoundary>
       )}
     </div>
   );
