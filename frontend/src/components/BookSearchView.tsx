@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { NORMALIZER_VERSION } from "../lib/normalize";
 import {
   searchBookIndex,
@@ -19,6 +19,10 @@ interface BookSearchViewProps {
   book: BookDetail;
   index: BookIndexPayload;
   fromCache: boolean;
+  initialQuery?: string;
+  initialSort?: SortOrder;
+  initialMode?: SearchMode;
+  onSearchStateChange?: (q: string, sort: SortOrder, mode: SearchMode) => void;
 }
 
 function HitRow({
@@ -69,13 +73,38 @@ function HitRow({
   );
 }
 
-export function BookSearchView({ book, index, fromCache }: BookSearchViewProps) {
-  const [query, setQuery] = useState("");
-  const [mode, setMode] = useState<SearchMode>("all");
-  const [sortOrder, setSortOrder] = useState<SortOrder>("frequency");
+export function BookSearchView({
+  book,
+  index,
+  fromCache,
+  initialQuery = "",
+  initialSort = "frequency",
+  initialMode = "all",
+  onSearchStateChange,
+}: BookSearchViewProps) {
+  const [query, setQuery] = useState(initialQuery);
+  const [mode, setMode] = useState<SearchMode>(initialMode);
+  const [sortOrder, setSortOrder] = useState<SortOrder>(initialSort);
   const [groupByChapter, setGroupByChapter] = useState(false);
   const [highlightedPageIdx, setHighlightedPageIdx] = useState<number | null>(null);
+  const [copiedLink, setCopiedLink] = useState(false);
   const rowRefs = useRef<Map<number, HTMLLIElement>>(new Map());
+
+  useEffect(() => {
+    onSearchStateChange?.(query, sortOrder, mode);
+  }, [query, sortOrder, mode, onSearchStateChange]);
+
+  async function handleCopyLink() {
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(window.location.href);
+        setCopiedLink(true);
+        window.setTimeout(() => setCopiedLink(false), 1800);
+      }
+    } catch {
+      // Ignore clipboard failures in restricted contexts.
+    }
+  }
 
   const result = useMemo(
     () =>
@@ -107,14 +136,24 @@ export function BookSearchView({ book, index, fromCache }: BookSearchViewProps) 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "1.05rem" }}>
       <section className="panel book-header">
-        <div className="book-card-badges">
-          <span className="badge badge-full">Full index</span>
-          <span className="badge badge-license">{book.license}</span>
-          <span className="badge badge-requested">
-            <SealIcon />
-            Counts &amp; pages only
-          </span>
-          {fromCache && <span className="badge badge-requested">Cached locally</span>}
+        <div className="book-header-top">
+          <div className="book-card-badges">
+            <span className="badge badge-full">Full index</span>
+            <span className="badge badge-license">{book.license}</span>
+            <span className="badge badge-requested">
+              <SealIcon />
+              Counts &amp; pages only
+            </span>
+            {fromCache && <span className="badge badge-requested">Cached locally</span>}
+          </div>
+          <button
+            type="button"
+            className="btn btn-sm"
+            onClick={() => void handleCopyLink()}
+            title="Copy deep link to this book and active search"
+          >
+            {copiedLink ? "Copied!" : "Copy link"}
+          </button>
         </div>
         <h2>{book.title}</h2>
         <div className="book-meta-row">
@@ -158,6 +197,13 @@ export function BookSearchView({ book, index, fromCache }: BookSearchViewProps) 
             onChange={(e) => {
               setQuery(e.target.value);
               setHighlightedPageIdx(null);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Escape" && query) {
+                e.preventDefault();
+                setQuery("");
+                setHighlightedPageIdx(null);
+              }
             }}
           />
         </div>

@@ -17,6 +17,8 @@ import {
 } from "./components/Graphics";
 import { IsbnLookup } from "./components/IsbnLookup";
 import { fetchBookDetail, fetchBookIndex, fetchBooks } from "./lib/api";
+import { parseUrlState, serializeUrlState } from "./lib/urlState";
+import type { SearchMode, SortOrder } from "./lib/search";
 import type { BookDetail, BookIndexPayload, BookSummary } from "./types";
 
 const LazyBarcodeScanner = lazy(() => import("./components/BarcodeScanner"));
@@ -49,6 +51,11 @@ export default function App() {
   const [shelfError, setShelfError] = useState<string | null>(null);
   const [view, setView] = useState<ViewState>({ kind: "shelf" });
   const [scannerOpen, setScannerOpen] = useState(false);
+  const [initialSearchParams, setInitialSearchParams] = useState<{
+    q: string;
+    sort: SortOrder;
+    mode: SearchMode;
+  }>({ q: "", sort: "frequency", mode: "all" });
 
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", theme);
@@ -58,6 +65,18 @@ export default function App() {
       // Ignore storage failures in private browsing.
     }
   }, [theme]);
+
+  const replaceUrl = useCallback(
+    (isbn: string | null, q = "", sort: SortOrder = "frequency", mode: SearchMode = "all") => {
+      if (typeof window === "undefined") {
+        return;
+      }
+      const nextSearch = serializeUrlState({ isbn, q, sort, mode });
+      const nextUrl = `${window.location.pathname}${nextSearch}${window.location.hash}`;
+      window.history.replaceState(null, "", nextUrl);
+    },
+    [],
+  );
 
   const loadShelf = useCallback(async () => {
     setShelfLoading(true);
@@ -80,7 +99,11 @@ export default function App() {
     void loadShelf();
   }, [loadShelf]);
 
-  const openBook = useCallback(async (isbn13: string) => {
+  const openBook = useCallback(async (isbn13: string, preserveInitial = false) => {
+    if (!preserveInitial) {
+      setInitialSearchParams({ q: "", sort: "frequency", mode: "all" });
+      replaceUrl(isbn13);
+    }
     setView({ kind: "loading_book", isbn13 });
     try {
       const detailResult = await fetchBookDetail(isbn13);
@@ -136,7 +159,52 @@ export default function App() {
             : "Unexpected error while loading book.",
       });
     }
-  }, []);
+  }, [replaceUrl]);
+
+  // Hydrate initial deep link (?isbn=...&q=...&sort=...&mode=...) once on mount.
+  useEffect(() => {
+    if (typeof window === "undefined") {
+      return;
+    }
+    const parsed = parseUrlState(window.location.search);
+    if (parsed.isbn) {
+      setInitialSearchParams({ q: parsed.q, sort: parsed.sort, mode: parsed.mode });
+      void openBook(parsed.isbn, true);
+    }
+  }, [openBook]);
+
+  // Keyboard ergonomics: "/" focuses search/ISBN input, "Escape" closes scanner.
+  useEffect(() => {
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape" && scannerOpen) {
+        event.preventDefault();
+        setScannerOpen(false);
+        return;
+      }
+      if (event.key === "/" && !event.ctrlKey && !event.metaKey && !event.altKey) {
+        const target = event.target as HTMLElement | null;
+        const tag = target?.tagName?.toLowerCase();
+        if (tag === "input" || tag === "textarea" || tag === "select" || target?.isContentEditable) {
+          return;
+        }
+        const searchEl = document.getElementById("book-search-input") as HTMLInputElement | null;
+        const isbnEl = document.getElementById("isbn-input") as HTMLInputElement | null;
+        const focusTarget = searchEl ?? isbnEl;
+        if (focusTarget) {
+          event.preventDefault();
+          focusTarget.focus();
+        }
+      }
+    }
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [scannerOpen]);
+
+  const returnToShelf = useCallback(() => {
+    setView({ kind: "shelf" });
+    setInitialSearchParams({ q: "", sort: "frequency", mode: "all" });
+    replaceUrl(null);
+  }, [replaceUrl]);
 
   const toggleTheme = () => setTheme((t) => (t === "light" ? "dark" : "light"));
 
@@ -147,7 +215,7 @@ export default function App() {
           <button
             type="button"
             className="brand-button"
-            onClick={() => setView({ kind: "shelf" })}
+            onClick={returnToShelf}
             aria-label="PageIndex home"
           >
             <BrandMark />
@@ -166,7 +234,7 @@ export default function App() {
               <button
                 type="button"
                 className="btn btn-sm"
-                onClick={() => setView({ kind: "shelf" })}
+                onClick={returnToShelf}
               >
                 <ArrowLeftIcon />
                 Back to shelf
@@ -229,6 +297,10 @@ export default function App() {
             book={view.book}
             index={view.index}
             fromCache={view.fromCache}
+            initialQuery={initialSearchParams.q}
+            initialSort={initialSearchParams.sort}
+            initialMode={initialSearchParams.mode}
+            onSearchStateChange={(q, sort, mode) => replaceUrl(view.book.isbn13, q, sort, mode)}
           />
         )}
 
