@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from backend.app.config import Settings, is_license_commercial_allowed
 from backend.app.db import create_session_factory, get_engine, init_db
+from backend.app.middleware import RequestContextMiddleware
 from backend.app.models import Book, IndexRequest
 from backend.app.rate_limit import SlidingWindowRateLimiter
 from backend.app.schemas import (
@@ -162,6 +163,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.state.session_factory = session_factory
     application.state.rate_limiter = rate_limiter
 
+    application.add_middleware(RequestContextMiddleware)
     application.add_middleware(
         CORSMiddleware,
         allow_origins=active_settings.allowed_origins_list,
@@ -173,6 +175,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "Retry-After",
             "X-Index-Schema-Version",
             "X-Normalizer-Version",
+            "X-Request-ID",
         ],
     )
 
