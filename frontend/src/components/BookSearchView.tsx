@@ -1,5 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { clearIndexCache } from "../lib/cache";
+import { downloadTextFile, hitsToCsv, hitsToJson } from "../lib/exportHits";
 import { NORMALIZER_VERSION } from "../lib/normalize";
+import {
+  clearRecentSearches,
+  getRecentSearches,
+  recordRecentSearch,
+} from "../lib/recentSearches";
 import {
   searchBookIndex,
   type PageHit,
@@ -88,7 +95,32 @@ export function BookSearchView({
   const [groupByChapter, setGroupByChapter] = useState(false);
   const [highlightedPageIdx, setHighlightedPageIdx] = useState<number | null>(null);
   const [copiedLink, setCopiedLink] = useState(false);
+  const [recentQueries, setRecentQueries] = useState<string[]>(() =>
+    getRecentSearches(book.isbn13),
+  );
+  const [cacheCleared, setCacheCleared] = useState(false);
   const rowRefs = useRef<Map<number, HTMLLIElement>>(new Map());
+
+  useEffect(() => {
+    setRecentQueries(getRecentSearches(book.isbn13));
+    setCacheCleared(false);
+  }, [book.isbn13]);
+
+  useEffect(() => {
+    const trimmed = query.trim();
+    if (!trimmed) {
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setRecentQueries(recordRecentSearch(book.isbn13, trimmed));
+    }, 900);
+    return () => window.clearTimeout(timer);
+  }, [book.isbn13, query]);
+
+  async function handleClearCache() {
+    await clearIndexCache();
+    setCacheCleared(true);
+  }
 
   useEffect(() => {
     onSearchStateChange?.(query, sortOrder, mode);
@@ -208,6 +240,35 @@ export function BookSearchView({
           />
         </div>
 
+        {recentQueries.length > 0 && (
+          <div className="recent-row">
+            <span className="hint-muted">Recent:</span>
+            {recentQueries.map((term) => (
+              <button
+                key={term}
+                type="button"
+                className="btn-chip"
+                onClick={() => {
+                  setQuery(term);
+                  setHighlightedPageIdx(null);
+                }}
+              >
+                {term}
+              </button>
+            ))}
+            <button
+              type="button"
+              className="link-btn"
+              onClick={() => {
+                clearRecentSearches(book.isbn13);
+                setRecentQueries([]);
+              }}
+            >
+              Clear
+            </button>
+          </div>
+        )}
+
         {(result.normalizedTerms.length > 0 || result.droppedStopwords.length > 0) && (
           <div className="token-row" aria-live="polite">
             {result.normalizedTerms.length > 0 && (
@@ -325,6 +386,37 @@ export function BookSearchView({
                   Group by chapter
                 </label>
               )}
+
+              {result.hits.length > 0 && (
+                <div className="control-group">
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() =>
+                      downloadTextFile(
+                        `${book.isbn13}-hits.csv`,
+                        hitsToCsv(result.hits),
+                        "text/csv;charset=utf-8",
+                      )
+                    }
+                  >
+                    Export CSV
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() =>
+                      downloadTextFile(
+                        `${book.isbn13}-hits.json`,
+                        hitsToJson(book.isbn13, query, result.hits),
+                        "application/json;charset=utf-8",
+                      )
+                    }
+                  >
+                    Export JSON
+                  </button>
+                </div>
+              )}
             </div>
 
             {result.normalizedTerms.length === 0 && (
@@ -416,6 +508,48 @@ export function BookSearchView({
           </p>
         </section>
       )}
+
+      <details className="panel info-panel">
+        <summary className="info-summary">Index metadata &amp; cache</summary>
+        <div className="info-grid">
+          <div>
+            <span className="kpi-label">Schema version</span>
+            <div className="mono-meta">{index.schema_version}</div>
+          </div>
+          <div>
+            <span className="kpi-label">Normalizer</span>
+            <div className="mono-meta">{index.normalizer_version}</div>
+          </div>
+          <div>
+            <span className="kpi-label">OCR version</span>
+            <div className="mono-meta">{index.ocr_version}</div>
+          </div>
+          <div>
+            <span className="kpi-label">Pages</span>
+            <div className="mono-meta">{index.total_pages}</div>
+          </div>
+          <div>
+            <span className="kpi-label">Source</span>
+            <div className="mono-meta">{index.source_type}</div>
+          </div>
+          <div>
+            <span className="kpi-label">Cache state</span>
+            <div className="mono-meta">
+              {cacheCleared ? "Cleared" : fromCache ? "Served from cache" : "Fresh fetch"}
+            </div>
+          </div>
+        </div>
+        <div style={{ marginTop: "0.85rem" }}>
+          <button
+            type="button"
+            className="btn btn-sm"
+            onClick={() => void handleClearCache()}
+            disabled={cacheCleared}
+          >
+            {cacheCleared ? "Local index cache cleared" : "Clear local index cache"}
+          </button>
+        </div>
+      </details>
     </div>
   );
 }
