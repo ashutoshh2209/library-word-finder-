@@ -58,6 +58,8 @@ Generated directly by running `python scripts/benchmark.py --synthetic` against 
 
 > **Formula & Caveats:** `compression_ratio` is defined as `uncompressed_json_bytes / gzipped_bytes` (measuring index JSON compressibility, **not** `raw_pdf_bytes / gzipped_bytes`). Synthetic benchmark PDFs are generated with a fixed ~240-stem vocabulary (`239` unique terms) and vector text only (no embedded images or heavy subsetted fonts). Real published books — especially image-heavy PDFs — have much larger raw PDF sizes and wider vocabularies, so both `raw_pdf_bytes` and index compression ratios will differ.
 
+![Measured raw PDF size versus gzipped non-consumptive index size](docs/assets/benchmark-chart.svg)
+
 ## Quickstart
 
 ### Option A: Docker Compose (One-Command Stack)

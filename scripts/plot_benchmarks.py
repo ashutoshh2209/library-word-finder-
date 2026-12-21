@@ -1,0 +1,148 @@
+"""Dependency-free SVG chart generator for docs/benchmarks.csv.
+
+Usage:
+    python scripts/plot_benchmarks.py [--input docs/benchmarks.csv] [--out docs/assets/benchmark-chart.svg]
+"""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import html
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+
+
+def _fmt_bytes(n: int) -> str:
+    if n >= 1_048_576:
+        return f"{n / 1_048_576:.2f} MB"
+    if n >= 1024:
+        return f"{n / 1024:.1f} KB"
+    return f"{n} B"
+
+
+def render_benchmark_svg(rows: list[dict[str, str]]) -> str:
+    """Render a responsive SVG comparing raw_pdf_bytes vs gzipped_bytes."""
+    if not rows:
+        raise ValueError("Benchmark CSV contains no data rows.")
+
+    parsed = [
+        {
+            "label": r["label"],
+            "source_kind": r["source_kind"],
+            "pages": int(r["total_pages"]),
+            "raw": int(r["raw_pdf_bytes"]),
+            "gz": int(r["gzipped_bytes"]),
+            "ratio": r["compression_ratio"],
+            "elapsed": r["elapsed_seconds"],
+        }
+        for r in rows
+    ]
+
+    max_bytes = max(1, max(max(p["raw"], p["gz"]) for p in parsed))
+    width = 760
+    top_pad = 78
+    row_h = 74
+    bottom_pad = 44
+    height = top_pad + row_h * len(parsed) + bottom_pad
+    label_x = 24
+    bar_x = 185
+    bar_max_w = 430
+
+    parts = [
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" '
+        f'width="100%" role="img" aria-label="Measured raw PDF size versus gzipped non-consumptive index size">',
+        "<title>PageIndex Benchmark: Raw PDF vs. Gzipped Index Size</title>",
+        f'<rect width="{width}" height="{height}" rx="12" fill="#FAF6F0" stroke="#DDD3C5" stroke-width="1.5"/>',
+        '<text x="24" y="34" font-family="Georgia, serif" font-size="18" font-weight="700" fill="#1C1917">'
+        "Raw PDF Size vs. Gzipped Non-Consumptive Index</text>",
+        '<text x="24" y="54" font-family="ui-monospace, Menlo, monospace" font-size="11" fill="#61584F">'
+        "Source: docs/benchmarks.csv (ratio shown is JSON/gz compressibility)</text>",
+        # Legend
+        '<rect x="520" y="24" width="12" height="10" rx="2" fill="#C2B5A3"/>',
+        '<text x="537" y="33" font-family="system-ui, sans-serif" font-size="11" fill="#61584F">Raw PDF</text>',
+        '<rect x="598" y="24" width="12" height="10" rx="2" fill="#9B2C2C"/>',
+        '<text x="615" y="33" font-family="system-ui, sans-serif" font-size="11" fill="#1C1917">Synthetic gz</text>',
+        '<rect x="692" y="24" width="12" height="10" rx="2" fill="#1F5A54"/>',
+        '<text x="709" y="33" font-family="system-ui, sans-serif" font-size="11" fill="#1C1917">Real gz</text>',
+        f'<line x1="24" y1="64" x2="{width - 24}" y2="64" stroke="#DDD3C5" stroke-width="1"/>',
+    ]
+
+    for idx, item in enumerate(parsed):
+        y = top_pad + idx * row_h
+        is_real = item["source_kind"] == "real_pdf"
+        gz_color = "#1F5A54" if is_real else "#9B2C2C"
+        raw_w = max(4.0, (item["raw"] / max_bytes) * bar_max_w)
+        gz_w = max(4.0, (item["gz"] / max_bytes) * bar_max_w)
+        safe_label = html.escape(item["label"])
+        safe_kind = "real PDF" if is_real else "synthetic"
+        safe_ratio = html.escape(item["ratio"])
+        safe_elapsed = html.escape(item["elapsed"])
+
+        parts.extend(
+            [
+                f'<text x="{label_x}" y="{y + 20}" font-family="ui-monospace, Menlo, monospace" '
+                f'font-size="12.5" font-weight="700" fill="#1C1917">{safe_label}</text>',
+                f'<text x="{label_x}" y="{y + 37}" font-family="system-ui, sans-serif" '
+                f'font-size="11" fill="#61584F">{item["pages"]} pp. ({safe_kind}) · {safe_elapsed} s</text>',
+                # Raw PDF bar
+                f'<rect x="{bar_x}" y="{y + 8}" width="{raw_w:.1f}" height="18" rx="4" fill="#C2B5A3"/>',
+                f'<text x="{bar_x + raw_w + 8:.1f}" y="{y + 21}" font-family="ui-monospace, Menlo, monospace" '
+                f'font-size="11" fill="#61584F">{_fmt_bytes(item["raw"])}</text>',
+                # Gzipped index bar
+                f'<rect x="{bar_x}" y="{y + 31}" width="{gz_w:.1f}" height="18" rx="4" fill="{gz_color}"/>',
+                f'<text x="{bar_x + gz_w + 8:.1f}" y="{y + 44}" font-family="ui-monospace, Menlo, monospace" '
+                f'font-size="11" font-weight="700" fill="{gz_color}">'
+                f'{_fmt_bytes(item["gz"])} ({safe_ratio}× JSON/gz)</text>',
+            ]
+        )
+        if idx < len(parsed) - 1:
+            parts.append(
+                f'<line x1="24" y1="{y + 62}" x2="{width - 24}" y2="{y + 62}" '
+                f'stroke="#EAE2D6" stroke-width="1"/>'
+            )
+
+    parts.append(
+        f'<text x="24" y="{height - 16}" font-family="system-ui, sans-serif" font-size="10.5" fill="#61584F">'
+        "Generated by scripts/plot_benchmarks.py (stdlib only). Synthetic rows use a fixed ~240-stem vector vocabulary."
+        "</text>"
+    )
+    parts.append("</svg>\n")
+    return "\n".join(parts)
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        description="Render docs/benchmarks.csv into a standalone responsive SVG chart.",
+    )
+    parser.add_argument(
+        "--input",
+        type=Path,
+        default=REPO_ROOT / "docs" / "benchmarks.csv",
+        help="Input benchmark CSV path.",
+    )
+    parser.add_argument(
+        "--out",
+        type=Path,
+        default=REPO_ROOT / "docs" / "assets" / "benchmark-chart.svg",
+        help="Output SVG file path.",
+    )
+    args = parser.parse_args(argv)
+
+    with args.input.open("r", encoding="utf-8", newline="") as fh:
+        rows = list(csv.DictReader(fh))
+
+    svg = render_benchmark_svg(rows)
+    # Validate well-formed XML before writing.
+    ET.fromstring(svg)
+
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    args.out.write_text(svg, encoding="utf-8")
+    print(f"Wrote valid SVG chart ({len(rows)} rows) to {args.out}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
