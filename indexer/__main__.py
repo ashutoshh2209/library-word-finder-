@@ -18,6 +18,7 @@ from indexer.build_index import (
 )
 from indexer.chapters import extract_chapters
 from indexer.extract import inspect_pdf
+from indexer.quality import assess_pdf_quality
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -42,6 +43,11 @@ def _build_parser() -> argparse.ArgumentParser:
         "--include-toc",
         action="store_true",
         help="Include top-level PDF outline chapter ranges (titles & page bounds only).",
+    )
+    inspect_parser.add_argument(
+        "--include-quality",
+        action="store_true",
+        help="Include aggregate OCR/text-layer quality metrics and flagged page indices.",
     )
 
     scan_parser = subparsers.add_parser(
@@ -111,9 +117,29 @@ def _format_labels_preview(labels: list[str], limit: int = 12) -> str:
     return f"{head}, ..., {tail} ({len(labels)} total)"
 
 
-def _cmd_inspect(pdf_path: Path, as_json: bool = False, include_toc: bool = False) -> int:
+def _cmd_inspect(
+    pdf_path: Path,
+    as_json: bool = False,
+    include_toc: bool = False,
+    include_quality: bool = False,
+) -> int:
     summary = inspect_pdf(pdf_path)
     chapters = extract_chapters(pdf_path) if include_toc else None
+    quality_rows = assess_pdf_quality(pdf_path) if include_quality else None
+    quality_summary: dict[str, Any] | None = None
+    if quality_rows is not None:
+        flagged = [q.page_idx for q in quality_rows if q.needs_ocr_review]
+        avg_score = (
+            round(sum(q.score for q in quality_rows) / len(quality_rows), 3)
+            if quality_rows
+            else 0.0
+        )
+        quality_summary = {
+            "avg_score": avg_score,
+            "flagged_count": len(flagged),
+            "flagged_pages": flagged,
+        }
+
     if as_json:
         payload: dict[str, Any] = {
             "pdf_path": str(summary.pdf_path),
@@ -133,6 +159,8 @@ def _cmd_inspect(pdf_path: Path, as_json: bool = False, include_toc: bool = Fals
                 }
                 for ch in chapters
             ]
+        if quality_summary is not None:
+            payload["quality"] = quality_summary
         print(json.dumps(payload, indent=2))
         return 0
 
@@ -153,6 +181,13 @@ def _cmd_inspect(pdf_path: Path, as_json: bool = False, include_toc: bool = Fals
                 )
         else:
             print("Chapters: none")
+    if quality_summary is not None:
+        flagged = quality_summary["flagged_pages"]
+        print(
+            f"Quality: avg_score={quality_summary['avg_score']:.3f} "
+            f"| flagged={quality_summary['flagged_count']} "
+            f"| pages={flagged if flagged else 'none'}"
+        )
     return 0
 
 
@@ -283,6 +318,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 args.pdf_path,
                 as_json=args.as_json,
                 include_toc=args.include_toc,
+                include_quality=args.include_quality,
             )
         if args.command == "scan":
             return _cmd_scan(args)
