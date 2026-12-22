@@ -100,12 +100,23 @@ export function BookSearchView({
     getRecentSearches(book.isbn13),
   );
   const [cacheCleared, setCacheCleared] = useState(false);
+  const [qrError, setQrError] = useState(false);
   const rowRefs = useRef<Map<number, HTMLLIElement>>(new Map());
 
   useEffect(() => {
     setRecentQueries(getRecentSearches(book.isbn13));
     setCacheCleared(false);
+    setQrError(false);
   }, [book.isbn13]);
+
+  const apiBase = (
+    (typeof import.meta !== "undefined" && import.meta.env
+      ? (import.meta.env.VITE_API_BASE_URL as string | undefined)
+      : undefined) ?? ""
+  )
+    .trim()
+    .replace(/\/+$/, "");
+  const qrUrl = `${apiBase}/api/books/${encodeURIComponent(book.isbn13)}/qr.svg`;
 
   useEffect(() => {
     const trimmed = query.trim();
@@ -185,14 +196,24 @@ export function BookSearchView({
             </span>
             {fromCache && <span className="badge badge-requested">Cached locally</span>}
           </div>
-          <button
-            type="button"
-            className="btn btn-sm"
-            onClick={() => void handleCopyLink()}
-            title="Copy deep link to this book and active search"
-          >
-            {copiedLink ? "Copied!" : "Copy link"}
-          </button>
+          <div className="no-print" style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap" }}>
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => window.print()}
+              title="Print a shelf QR sticker and top page-reference sheet"
+            >
+              Print QR card
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => void handleCopyLink()}
+              title="Copy deep link to this book and active search"
+            >
+              {copiedLink ? "Copied!" : "Copy link"}
+            </button>
+          </div>
         </div>
         <h2>{book.title}</h2>
         <div className="book-meta-row">
@@ -551,7 +572,7 @@ export function BookSearchView({
         </section>
       )}
 
-      <details className="panel info-panel">
+      <details className="panel info-panel no-print">
         <summary className="info-summary">Index metadata &amp; cache</summary>
         <div className="info-grid">
           <div>
@@ -592,6 +613,41 @@ export function BookSearchView({
           </button>
         </div>
       </details>
+
+      <section className="panel print-qr-card" aria-label="Printable shelf QR sticker">
+        <div className="print-qr-inner">
+          {qrError ? (
+            <div className="print-qr-fallback mono-meta">
+              QR unavailable offline · ISBN {book.isbn13}
+            </div>
+          ) : (
+            <img
+              src={qrUrl}
+              alt={`QR code linking to ${book.title}`}
+              className="print-qr-img"
+              onError={() => setQrError(true)}
+            />
+          )}
+          <div className="print-qr-meta">
+            <h3 style={{ margin: 0, fontFamily: "var(--font-serif)" }}>{book.title}</h3>
+            <p className="hint-muted" style={{ margin: "0.2rem 0" }}>
+              {book.author} · ISBN <span className="mono-meta">{book.isbn13}</span>
+            </p>
+            <p className="mono-meta" style={{ margin: 0, fontSize: "0.75rem" }}>
+              Non-consumptive index ({book.license}) · {index.total_pages} pages
+            </p>
+            {result.hits.length > 0 && (
+              <p className="mono-meta" style={{ margin: "0.45rem 0 0", fontSize: "0.75rem" }}>
+                Top refs for &ldquo;{query.trim()}&rdquo;:{" "}
+                {result.hits
+                  .slice(0, 6)
+                  .map((h) => `p.${h.pageLabel}(×${h.count})`)
+                  .join(", ")}
+              </p>
+            )}
+          </div>
+        </div>
+      </section>
     </div>
   );
 }

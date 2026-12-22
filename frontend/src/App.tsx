@@ -1,4 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { BookCompareView } from "./components/BookCompareView";
 import { BookSearchView } from "./components/BookSearchView";
 import { BookShelf } from "./components/BookShelf";
 import { ErrorBoundary } from "./components/ErrorBoundary";
@@ -28,6 +29,7 @@ type Theme = "light" | "dark";
 
 type ViewState =
   | { kind: "shelf" }
+  | { kind: "compare" }
   | { kind: "loading_book"; isbn13: string }
   | { kind: "search"; book: BookDetail; index: BookIndexPayload; fromCache: boolean }
   | { kind: "metadata_only"; book: BookDetail }
@@ -265,6 +267,16 @@ export default function App() {
               <SealIcon />
               Counts &amp; pages only &mdash; no book text
             </span>
+            {view.kind === "shelf" &&
+              books.filter((b) => b.coverage_tier === "full_index").length >= 2 && (
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() => setView({ kind: "compare" })}
+                >
+                  Compare books
+                </button>
+              )}
             {view.kind !== "shelf" && (
               <button
                 type="button"
@@ -328,6 +340,8 @@ export default function App() {
               />
             </>
           )}
+
+          {view.kind === "compare" && <BookCompareView books={books} />}
 
           {view.kind === "loading_book" && (
             <section className="panel state-card" role="status">
