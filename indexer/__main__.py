@@ -12,11 +12,13 @@ from typing import Any
 
 from indexer.build_index import (
     SCHEMA_VERSION,
+    build_index,
     scan_pdf_to_index,
     validate_index_payload,
     validate_isbn13,
 )
 from indexer.chapters import extract_chapters
+from indexer.codec import MAGIC as BIN_MAGIC, decode_index_bin, write_index_bin
 from indexer.extract import inspect_pdf
 from indexer.quality import assess_pdf_quality
 
@@ -83,6 +85,13 @@ def _build_parser() -> argparse.ArgumentParser:
         action="store_true",
         dest="as_json",
         help="Print benchmark summary as JSON.",
+    )
+    scan_parser.add_argument(
+        "--format",
+        choices=("json.gz", "bin"),
+        default="json.gz",
+        dest="output_format",
+        help="Output index format (default: json.gz).",
     )
 
     verify_parser = subparsers.add_parser(
@@ -192,6 +201,47 @@ def _cmd_inspect(
 
 
 def _cmd_scan(args: argparse.Namespace) -> int:
+    if args.output_format == "bin":
+        import time
+
+        start = time.perf_counter()
+        raw_pdf_bytes = args.pdf_path.stat().st_size if args.pdf_path.is_file() else 0
+        payload = build_index(
+            pdf_path=args.pdf_path,
+            isbn13=args.isbn,
+            source_type=args.source_type,
+            license_name=args.license_name,
+            skip_isbn_check=args.skip_isbn_check,
+        )
+        out_path = args.out / f"{payload['isbn13']}.idx.bin"
+        bin_bytes = write_index_bin(payload, out_path)
+        elapsed = time.perf_counter() - start
+        unique_terms = len(payload["terms"])
+        total_tokens = sum(payload["page_token_counts"])
+        if args.as_json:
+            print(
+                json.dumps(
+                    {
+                        "output_path": str(out_path),
+                        "format": "bin",
+                        "total_pages": payload["total_pages"],
+                        "unique_terms": unique_terms,
+                        "total_tokens": total_tokens,
+                        "raw_pdf_bytes": raw_pdf_bytes,
+                        "bin_bytes": bin_bytes,
+                        "elapsed_seconds": round(elapsed, 3),
+                    },
+                    indent=2,
+                )
+            )
+            return 0
+        print(f"Output: {out_path} (format: bin)")
+        print(f"Pages: {payload['total_pages']}")
+        print(f"Unique terms: {unique_terms} | Total tokens: {total_tokens}")
+        print(f"Raw PDF: {raw_pdf_bytes} B | Index BIN: {bin_bytes} B")
+        print(f"Elapsed: {elapsed:.3f}s")
+        return 0
+
     stats = scan_pdf_to_index(
         pdf_path=args.pdf_path,
         isbn13=args.isbn,
@@ -247,14 +297,15 @@ def _load_index_payload(index_path: Path) -> tuple[dict[str, Any], int]:
     file_bytes = len(raw_bytes)
     if index_path.suffix == ".gz" or raw_bytes[:2] == b"\x1f\x8b":
         try:
-            decoded = gzip.decompress(raw_bytes).decode("utf-8")
-        except (OSError, UnicodeDecodeError) as exc:
+            raw_bytes = gzip.decompress(raw_bytes)
+        except OSError as exc:
             raise ValueError(f"Failed to decompress gzip index '{index_path}': {exc}") from exc
-    else:
-        try:
-            decoded = raw_bytes.decode("utf-8")
-        except UnicodeDecodeError as exc:
-            raise ValueError(f"Failed to decode UTF-8 index '{index_path}': {exc}") from exc
+    if raw_bytes[:4] == BIN_MAGIC or index_path.suffix == ".bin":
+        return decode_index_bin(raw_bytes), file_bytes
+    try:
+        decoded = raw_bytes.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise ValueError(f"Failed to decode UTF-8 index '{index_path}': {exc}") from exc
     try:
         payload = json.loads(decoded)
     except json.JSONDecodeError as exc:
