@@ -1,0 +1,4 @@
+label,source_kind,total_pages,unique_terms,json_bytes,json_gz_bytes,bin_bytes,bin_gz_bytes,json_gz_encode_ms,json_gz_decode_ms,bin_encode_ms,bin_decode_ms,bin_gz_encode_ms,bin_gz_decode_ms
+synthetic-50p,synthetic_benchmark,50,239,52911,9351,17909,6593,2.881,0.915,2.554,3.809,4.455,3.978
+synthetic-150p,synthetic_benchmark,150,239,162878,27628,49322,15649,8.266,3.187,7.841,11.530,20.102,11.468
+synthetic-300p,synthetic_benchmark,300,239,338493,58419,96722,28837,19.379,6.015,18.378,23.719,47.016,23.946
