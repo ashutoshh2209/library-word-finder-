@@ -26,11 +26,16 @@ class Settings(BaseSettings):
     catalog_path: Path = Path("./data/catalog.json")
     commercial_mode: bool = False
     allowed_origins: str = "http://localhost:5173,http://localhost:3000"
+    public_app_url: str = "http://localhost:5173"
     request_rate_limit_per_min: int = 10
 
     @property
     def allowed_origins_list(self) -> list[str]:
         return [o.strip() for o in self.allowed_origins.split(",") if o.strip()]
+
+    @property
+    def public_app_url_clean(self) -> str:
+        return self.public_app_url.strip().rstrip("/")
 
 
 def is_license_commercial_allowed(license_name: str) -> bool:

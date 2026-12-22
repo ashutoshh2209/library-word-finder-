@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import hashlib
+import io
 from collections import Counter
 from collections.abc import AsyncIterator, Generator
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from pathlib import Path, PureWindowsPath
 
+import segno
 from fastapi import Depends, FastAPI, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -402,6 +404,56 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             status_code=200,
             media_type="application/json",
             headers=headers,
+        )
+
+    @application.get("/api/books/{isbn13}/qr.svg")
+    def get_book_qr_svg(
+        isbn13: str,
+        db: Session = Depends(get_session),
+    ) -> Response:
+        try:
+            normalized_isbn = validate_isbn13(isbn13)
+        except ValueError as exc:
+            return JSONResponse(status_code=400, content={"error": "invalid_isbn13", "detail": str(exc)})
+
+        book = db.scalar(select(Book).where(Book.isbn13 == normalized_isbn))
+        if book is None:
+            return JSONResponse(
+                status_code=404,
+                content={"error": "book_not_found", "isbn13": normalized_isbn},
+            )
+
+        allowed = is_license_commercial_allowed(book.license)
+        if active_settings.commercial_mode and not allowed:
+            return JSONResponse(
+                status_code=403,
+                content={
+                    "error": "license_restricted_in_commercial_mode",
+                    "isbn13": normalized_isbn,
+                },
+            )
+
+        target_url = f"{active_settings.public_app_url_clean}/?isbn={normalized_isbn}"
+        qr = segno.make(target_url, error="m")
+        buf = io.BytesIO()
+        qr.save(
+            buf,
+            kind="svg",
+            xmldecl=False,
+            scale=4,
+            border=2,
+            dark="#1C1917",
+            light="#FAF6F0",
+            title=target_url,
+        )
+        return Response(
+            content=buf.getvalue(),
+            status_code=200,
+            media_type="image/svg+xml",
+            headers={
+                "Cache-Control": "public, max-age=86400",
+                "X-Content-Type-Options": "nosniff",
+            },
         )
 
     @application.post("/api/books/{isbn13}/request", response_model=IndexRequestResponse)
