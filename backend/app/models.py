@@ -70,6 +70,10 @@ class Book(Base):
         cascade="all, delete-orphan",
         order_by="Chapter.order_idx",
     )
+    term_summaries: Mapped[list[BookTermSummary]] = relationship(
+        back_populates="book",
+        cascade="all, delete-orphan",
+    )
 
 
 class Chapter(Base):
@@ -109,3 +113,27 @@ class IndexRequest(Base):
     last_requested_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utc_now, nullable=False
     )
+
+
+class BookTermSummary(Base):
+    """Book-level term frequency summary (1 row per unique term per book).
+
+    Enables cross-book search without storing per-page posting rows or prose.
+    """
+
+    __tablename__ = "book_term_summaries"
+    __table_args__ = (
+        CheckConstraint("total_hits >= 1", name="ck_term_summary_hits_pos"),
+        CheckConstraint("matched_pages >= 1", name="ck_term_summary_pages_pos"),
+    )
+
+    book_id: Mapped[int] = mapped_column(
+        Integer,
+        ForeignKey("books.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    term: Mapped[str] = mapped_column(String(128), primary_key=True, index=True)
+    total_hits: Mapped[int] = mapped_column(Integer, nullable=False)
+    matched_pages: Mapped[int] = mapped_column(Integer, nullable=False)
+
+    book: Mapped[Book] = relationship(back_populates="term_summaries")

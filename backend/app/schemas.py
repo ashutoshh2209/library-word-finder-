@@ -66,3 +66,23 @@ class IndexRequestResponse(BaseModel):
     isbn13: str
     request_count: int
     status: str = "recorded"
+
+
+class CrossBookHitOut(BaseModel):
+    isbn13: str
+    title: str
+    author: str
+    edition: str | None = None
+    license: str
+    total_hits: int
+    matched_pages: int
+    matched_terms: list[str]
+    index_url: str
+
+
+class CrossBookSearchResponse(BaseModel):
+    query: str
+    normalized_terms: list[str]
+    mode: Literal["all", "any"]
+    total_matches: int
+    results: list[CrossBookHitOut]

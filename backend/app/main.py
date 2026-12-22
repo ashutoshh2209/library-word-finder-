@@ -10,6 +10,8 @@ from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from pathlib import Path, PureWindowsPath
 
+from typing import Literal
+
 import segno
 from fastapi import Depends, FastAPI, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
@@ -23,7 +25,7 @@ from sqlalchemy.orm import Session, selectinload
 from backend.app.config import Settings, is_license_commercial_allowed
 from backend.app.db import create_session_factory, get_engine, init_db
 from backend.app.middleware import RequestContextMiddleware
-from backend.app.models import Book, IndexRequest
+from backend.app.models import Book, BookTermSummary, IndexRequest
 from backend.app.rate_limit import SlidingWindowRateLimiter
 from backend.app.schemas import (
     BookDetailOut,
@@ -32,11 +34,13 @@ from backend.app.schemas import (
     CatalogStatsResponse,
     ChapterOut,
     CoverageTier,
+    CrossBookHitOut,
+    CrossBookSearchResponse,
     HealthResponse,
     IndexRequestResponse,
 )
 from indexer.build_index import validate_isbn13
-from indexer.normalize import NORMALIZER_VERSION
+from indexer.normalize import NORMALIZER_VERSION, normalize_query
 
 IMMUTABLE_CACHE_CONTROL = "public, max-age=31536000, immutable"
 
@@ -231,6 +235,71 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             by_license=dict(sorted(license_counts.items())),
             commercial_allowed_count=commercial_allowed_count,
             total_missing_requests=int(total_missing_requests),
+        )
+
+    @application.get("/api/search", response_model=CrossBookSearchResponse)
+    def search_across_books(
+        q: str = Query(default="", max_length=200),
+        mode: Literal["all", "any"] = Query(default="all"),
+        limit: int = Query(default=20, ge=1, le=100),
+        db: Session = Depends(get_session),
+    ) -> CrossBookSearchResponse:
+        normalized_terms = list(dict.fromkeys(normalize_query(q)))
+        if not normalized_terms:
+            return CrossBookSearchResponse(
+                query=q,
+                normalized_terms=[],
+                mode=mode,
+                total_matches=0,
+                results=[],
+            )
+
+        rows = db.execute(
+            select(BookTermSummary, Book)
+            .join(Book, BookTermSummary.book_id == Book.id)
+            .where(
+                BookTermSummary.term.in_(normalized_terms),
+                Book.coverage_tier == "full_index",
+            )
+        ).all()
+
+        agg: dict[int, tuple[Book, dict[str, tuple[int, int]]]] = {}
+        for summary, book in rows:
+            if active_settings.commercial_mode and not is_license_commercial_allowed(book.license):
+                continue
+            entry = agg.get(book.id)
+            if entry is None:
+                entry = (book, {})
+                agg[book.id] = entry
+            entry[1][summary.term] = (summary.total_hits, summary.matched_pages)
+
+        ranked: list[CrossBookHitOut] = []
+        for book, term_map in agg.values():
+            if mode == "all" and len(term_map) < len(normalized_terms):
+                continue
+            total_hits = sum(hits for hits, _pages in term_map.values())
+            matched_pages = sum(pages for _hits, pages in term_map.values())
+            ranked.append(
+                CrossBookHitOut(
+                    isbn13=book.isbn13,
+                    title=book.title,
+                    author=book.author,
+                    edition=book.edition,
+                    license=book.license,
+                    total_hits=total_hits,
+                    matched_pages=matched_pages,
+                    matched_terms=sorted(term_map.keys()),
+                    index_url=f"/api/books/{book.isbn13}/index",
+                )
+            )
+
+        ranked.sort(key=lambda item: (-item.total_hits, -item.matched_pages, item.title.lower()))
+        return CrossBookSearchResponse(
+            query=q,
+            normalized_terms=normalized_terms,
+            mode=mode,
+            total_matches=len(ranked),
+            results=ranked[:limit],
         )
 
     @application.get("/api/books", response_model=list[BookSummaryOut])

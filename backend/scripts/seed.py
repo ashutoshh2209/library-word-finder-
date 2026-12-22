@@ -16,12 +16,12 @@ from pathlib import Path
 from typing import Any
 
 import pymupdf
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from backend.app.config import Settings
 from backend.app.db import create_session_factory, get_engine, init_db
-from backend.app.models import Book, Chapter
+from backend.app.models import Book, BookTermSummary, Chapter
 from indexer.build_index import (
     scan_pdf_to_index,
     validate_index_payload,
@@ -208,6 +208,7 @@ def _upsert_book(db: Session, entry: dict[str, Any], index_dir: Path) -> bool:
     ocr_version = entry.get("ocr_version")
     total_pages = entry.get("total_pages")
 
+    payload: dict[str, Any] | None = None
     if coverage_tier == "full_index":
         if not blob_name:
             raise ValueError(f"full_index book {isbn13} must specify 'index_blob_path'.")
@@ -279,6 +280,21 @@ def _upsert_book(db: Session, entry: dict[str, Any], index_dir: Path) -> bool:
                     order_idx=order_idx,
                 )
             )
+
+    # Idempotently refresh book-level term summaries (1 row per term per book).
+    db.execute(delete(BookTermSummary).where(BookTermSummary.book_id == book.id))
+    if payload is not None:
+        db.add_all(
+            [
+                BookTermSummary(
+                    book_id=book.id,
+                    term=term[:128],
+                    total_hits=sum(count for _, count in postings),
+                    matched_pages=len(postings),
+                )
+                for term, postings in payload["terms"].items()
+            ]
+        )
 
     return created
 
