@@ -1,0 +1,54 @@
+{
+  "@context": "https://analytics.hathitrust.org/htrc_ef_context.jsonld",
+  "type": "DataFeedItem",
+  "metadata": {
+    "title": "Synthetic HTRC EF Test Fixture"
+  },
+  "features": {
+    "pages": [
+      {
+        "seq": "00000001",
+        "header": {
+          "tokenPosCount": {
+            "HEADERONLY": { "NN": 3 },
+            "memory": { "NN": 2 }
+          }
+        },
+        "body": {
+          "tokenPosCount": {
+            "Algorithms": { "NNS": 2 },
+            "algorithm": { "NN": 1 },
+            "the": { "DT": 5 },
+            "graphs": { "NNS": 2 }
+          }
+        },
+        "footer": {
+          "tokenPosCount": {
+            "FOOTERONLY": { "NN": 1 }
+          }
+        }
+      },
+      {
+        "seq": "00000002",
+        "header": {
+          "tokenPosCount": {
+            "HEADERONLY": { "NN": 2 }
+          }
+        },
+        "body": {
+          "tokenPosCount": {
+            "Memory": { "NN": 4 },
+            "C++": { "NNP": 2 },
+            "optimizing": { "VBG": 1 },
+            "optimization": { "NN": 2 }
+          }
+        },
+        "footer": {
+          "tokenPosCount": {
+            "FOOTERONLY": { "CD": 1 }
+          }
+        }
+      }
+    ]
+  }
+}
