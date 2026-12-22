@@ -196,6 +196,41 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         finally:
             db.close()
 
+    @application.get("/api/health/live")
+    def health_live() -> dict[str, str]:
+        return {"status": "ok"}
+
+    @application.get("/api/health/ready")
+    def health_ready(db: Session = Depends(get_session)) -> Response:
+        db_ok = False
+        try:
+            db.execute(text("SELECT 1"))
+            db_ok = True
+        except Exception:
+            db_ok = False
+
+        index_dir_ok = False
+        try:
+            if active_settings.index_dir.is_dir():
+                list(active_settings.index_dir.iterdir())
+                index_dir_ok = True
+        except OSError:
+            index_dir_ok = False
+
+        if not (db_ok and index_dir_ok):
+            return JSONResponse(
+                status_code=503,
+                content={
+                    "status": "not_ready",
+                    "database": "ok" if db_ok else "unavailable",
+                    "index_dir": "ok" if index_dir_ok else "unavailable",
+                },
+            )
+        return JSONResponse(
+            status_code=200,
+            content={"status": "ok", "database": "ok", "index_dir": "ok"},
+        )
+
     @application.get("/api/health", response_model=HealthResponse)
     def health(db: Session = Depends(get_session)) -> HealthResponse:
         db.execute(text("SELECT 1"))
