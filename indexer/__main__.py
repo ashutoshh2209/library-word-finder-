@@ -16,6 +16,7 @@ from indexer.build_index import (
     validate_index_payload,
     validate_isbn13,
 )
+from indexer.chapters import extract_chapters
 from indexer.extract import inspect_pdf
 
 
@@ -36,6 +37,11 @@ def _build_parser() -> argparse.ArgumentParser:
         action="store_true",
         dest="as_json",
         help="Print aggregate summary as JSON.",
+    )
+    inspect_parser.add_argument(
+        "--include-toc",
+        action="store_true",
+        help="Include top-level PDF outline chapter ranges (titles & page bounds only).",
     )
 
     scan_parser = subparsers.add_parser(
@@ -105,20 +111,29 @@ def _format_labels_preview(labels: list[str], limit: int = 12) -> str:
     return f"{head}, ..., {tail} ({len(labels)} total)"
 
 
-def _cmd_inspect(pdf_path: Path, as_json: bool = False) -> int:
+def _cmd_inspect(pdf_path: Path, as_json: bool = False, include_toc: bool = False) -> int:
     summary = inspect_pdf(pdf_path)
+    chapters = extract_chapters(pdf_path) if include_toc else None
     if as_json:
-        print(
-            json.dumps(
+        payload: dict[str, Any] = {
+            "pdf_path": str(summary.pdf_path),
+            "total_pages": summary.total_pages,
+            "page_labels": summary.page_labels,
+            "likely_scanned_pages": summary.likely_scanned_pages,
+        }
+        if chapters is not None:
+            payload["chapters"] = [
                 {
-                    "pdf_path": str(summary.pdf_path),
-                    "total_pages": summary.total_pages,
-                    "page_labels": summary.page_labels,
-                    "likely_scanned_pages": summary.likely_scanned_pages,
-                },
-                indent=2,
-            )
-        )
+                    "title": ch.title,
+                    "start_idx": ch.start_idx,
+                    "end_idx": ch.end_idx,
+                    "start_label": ch.start_label,
+                    "end_label": ch.end_label,
+                    "order_idx": ch.order_idx,
+                }
+                for ch in chapters
+            ]
+        print(json.dumps(payload, indent=2))
         return 0
 
     print(f"PDF: {summary.pdf_path}")
@@ -128,6 +143,16 @@ def _cmd_inspect(pdf_path: Path, as_json: bool = False) -> int:
         print(f"Likely scanned page indices: {summary.likely_scanned_pages}")
     else:
         print("Likely scanned page indices: none")
+    if chapters is not None:
+        if chapters:
+            print("Chapters:")
+            for ch in chapters:
+                print(
+                    f"  {ch.order_idx + 1}. {ch.title} "
+                    f"(pp. {ch.start_label}-{ch.end_label}, idx {ch.start_idx}-{ch.end_idx})"
+                )
+        else:
+            print("Chapters: none")
     return 0
 
 
@@ -254,7 +279,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         if args.command == "inspect":
-            return _cmd_inspect(args.pdf_path, as_json=args.as_json)
+            return _cmd_inspect(
+                args.pdf_path,
+                as_json=args.as_json,
+                include_toc=args.include_toc,
+            )
         if args.command == "scan":
             return _cmd_scan(args)
         if args.command == "verify":
