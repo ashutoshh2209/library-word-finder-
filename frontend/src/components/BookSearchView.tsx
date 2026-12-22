@@ -224,7 +224,7 @@ export function BookSearchView({
             type="search"
             autoFocus
             autoComplete="off"
-            placeholder="Search a term (e.g., algorithm, memory)..."
+            placeholder="Search a term (e.g., algorithm, graph -memory)..."
             value={query}
             onChange={(e) => {
               setQuery(e.target.value);
@@ -269,7 +269,9 @@ export function BookSearchView({
           </div>
         )}
 
-        {(result.normalizedTerms.length > 0 || result.droppedStopwords.length > 0) && (
+        {(result.normalizedTerms.length > 0 ||
+          result.excludedTerms.length > 0 ||
+          result.droppedStopwords.length > 0) && (
           <div className="token-row" aria-live="polite">
             {result.normalizedTerms.length > 0 && (
               <>
@@ -277,6 +279,16 @@ export function BookSearchView({
                 {result.normalizedTerms.map((tok) => (
                   <span key={tok} className="token-pill">
                     {tok}
+                  </span>
+                ))}
+              </>
+            )}
+            {result.excludedTerms.length > 0 && (
+              <>
+                <span>Excluding:</span>
+                {result.excludedTerms.map((tok) => (
+                  <span key={tok} className="token-pill dropped">
+                    -{tok}
                   </span>
                 ))}
               </>

@@ -32,6 +32,7 @@ export interface ChapterGroup {
 export interface SearchResult {
   rawQuery: string;
   normalizedTerms: string[];
+  excludedTerms: string[];
   matchedQueryTerms: string[];
   droppedStopwords: string[];
   mode: SearchMode;
@@ -128,6 +129,25 @@ function buildChapterGroups(
   return orderedGroups;
 }
 
+function splitQueryTerms(rawQuery: string): { positiveRaw: string; excludedRaw: string } {
+  const positives: string[] = [];
+  const excluded: string[] = [];
+  for (const piece of rawQuery.split(/\s+/)) {
+    if (!piece) {
+      continue;
+    }
+    if (piece.length > 1 && piece.startsWith("-") && !piece.startsWith("--")) {
+      excluded.push(piece.slice(1));
+    } else {
+      positives.push(piece);
+    }
+  }
+  return {
+    positiveRaw: positives.join(" "),
+    excludedRaw: excluded.join(" "),
+  };
+}
+
 export function searchBookIndex(
   index: BookIndexPayload,
   rawQuery: string,
@@ -139,13 +159,21 @@ export function searchBookIndex(
     (a, b) => a.order_idx - b.order_idx,
   );
 
-  const { tokens, droppedStopwords } = normalizeWithDetails(rawQuery);
-  const uniqueTerms = [...new Set(tokens)];
+  const { positiveRaw, excludedRaw } = splitQueryTerms(rawQuery);
+  const posDetails = normalizeWithDetails(positiveRaw);
+  const exclDetails = normalizeWithDetails(excludedRaw);
+  const uniqueTerms = [...new Set(posDetails.tokens)];
+  const excludedTerms = [...new Set(exclDetails.tokens)];
+  const droppedStopwords = [
+    ...new Set([...posDetails.droppedStopwords, ...exclDetails.droppedStopwords]),
+  ];
 
+  // Pure-exclusion or empty queries safely return zero hits (never dump the whole book).
   if (uniqueTerms.length === 0) {
     return {
       rawQuery,
       normalizedTerms: [],
+      excludedTerms,
       matchedQueryTerms: [],
       droppedStopwords,
       mode,
@@ -156,6 +184,21 @@ export function searchBookIndex(
       hits: [],
       chapterGroups: [],
     };
+  }
+
+  const excludedPages = new Set<number>();
+  for (const term of excludedTerms) {
+    const postings = Object.prototype.hasOwnProperty.call(index.terms, term)
+      ? index.terms[term]
+      : undefined;
+    if (!postings) {
+      continue;
+    }
+    for (const [pageIdx, count] of postings) {
+      if (count > 0 && pageIdx >= 0 && pageIdx < index.total_pages) {
+        excludedPages.add(pageIdx);
+      }
+    }
   }
 
   const matchedQueryTerms: string[] = [];
@@ -170,7 +213,12 @@ export function searchBookIndex(
     }
     matchedQueryTerms.push(term);
     for (const [pageIdx, count] of postings) {
-      if (pageIdx < 0 || pageIdx >= index.total_pages || count <= 0) {
+      if (
+        pageIdx < 0 ||
+        pageIdx >= index.total_pages ||
+        count <= 0 ||
+        excludedPages.has(pageIdx)
+      ) {
         continue;
       }
       let entry = pageTermCounts.get(pageIdx);
@@ -187,6 +235,7 @@ export function searchBookIndex(
     return {
       rawQuery,
       normalizedTerms: uniqueTerms,
+      excludedTerms,
       matchedQueryTerms,
       droppedStopwords,
       mode,
@@ -242,6 +291,7 @@ export function searchBookIndex(
   return {
     rawQuery,
     normalizedTerms: uniqueTerms,
+    excludedTerms,
     matchedQueryTerms,
     droppedStopwords,
     mode,

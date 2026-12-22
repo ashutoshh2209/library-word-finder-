@@ -97,4 +97,30 @@ describe("searchBookIndex", () => {
     expect(res.chapterGroups[1].totalCount).toBe(6);
     expect(res.chapterGroups[2].hits.map((h) => h.pageLabel)).toEqual(["3"]);
   });
+
+  it("supports -term exclusion syntax across all/any modes and handles edge cases", () => {
+    // Pages with algorithm: i, 1, 2, 3. Pages with graph: 1, 3.
+    const excluded = searchBookIndex(SAMPLE_INDEX, "algorithm -graph");
+    expect(excluded.normalizedTerms).toEqual(["algorithm"]);
+    expect(excluded.excludedTerms).toEqual(["graph"]);
+    expect(excluded.hits.map((h) => h.pageLabel)).toEqual(["2", "i"]);
+    expect(excluded.totalOccurrences).toBe(3);
+
+    // Works with inline-hyphen positive terms untouched
+    const withHyphen = searchBookIndex(SAMPLE_INDEX, "algorithm -graphs");
+    expect(withHyphen.excludedTerms).toEqual(["graph"]);
+    expect(withHyphen.matchedPagesCount).toBe(2);
+
+    // Pure-exclusion query never dumps every page of the book
+    const pureNeg = searchBookIndex(SAMPLE_INDEX, "-algorithm");
+    expect(pureNeg.normalizedTerms).toEqual([]);
+    expect(pureNeg.excludedTerms).toEqual(["algorithm"]);
+    expect(pureNeg.hits).toEqual([]);
+
+    // Negated stopword is ignored cleanly without blocking matches
+    const negStop = searchBookIndex(SAMPLE_INDEX, "algorithm -the");
+    expect(negStop.excludedTerms).toEqual([]);
+    expect(negStop.droppedStopwords).toEqual(["the"]);
+    expect(negStop.matchedPagesCount).toBe(4);
+  });
 });
