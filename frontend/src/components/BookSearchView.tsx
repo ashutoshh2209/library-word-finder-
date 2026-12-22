@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { clearIndexCache } from "../lib/cache";
 import { downloadTextFile, hitsToCsv, hitsToJson } from "../lib/exportHits";
+import { suggestSimilarTerms } from "../lib/fuzzy";
 import { NORMALIZER_VERSION } from "../lib/normalize";
 import {
   clearRecentSearches,
@@ -156,6 +157,12 @@ export function BookSearchView({
   );
   const showTermBreakdown = result.normalizedTerms.length > 1;
   const densityKey = `${result.normalizedTerms.join("|")}-${mode}`;
+  const suggestions = useMemo(() => {
+    if (result.hits.length > 0 || result.normalizedTerms.length !== 1) {
+      return [];
+    }
+    return suggestSimilarTerms(index, result.normalizedTerms[0], 3);
+  }, [index, result.hits.length, result.normalizedTerms]);
 
   function handleSelectPage(pageIdx: number) {
     setHighlightedPageIdx(pageIdx);
@@ -453,6 +460,24 @@ export function BookSearchView({
                     ? "Try switching match mode to “Any” or using a single keyword."
                     : "Try a broader term or alternate spelling."}
                 </p>
+                {suggestions.length > 0 && (
+                  <div className="token-row" style={{ justifyContent: "center" }}>
+                    <span>Did you mean:</span>
+                    {suggestions.map((suggestion) => (
+                      <button
+                        key={suggestion}
+                        type="button"
+                        className="btn-chip"
+                        onClick={() => {
+                          setQuery(suggestion);
+                          setHighlightedPageIdx(null);
+                        }}
+                      >
+                        {suggestion}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
 
